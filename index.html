@@ -303,6 +303,7 @@ button{font:inherit;color:inherit;}
 .vbtns{display:flex;gap:8px;margin-top:4px;} .vbtns span{flex:1;}
 .vnote{margin:0;font-size:13.5px;color:var(--ink-soft);} .vnote.small{font-size:12.5px;}
 .vmsg{margin:0;font-size:13px;min-height:1em;color:var(--ink-soft);} .vmsg.err{color:#e03131;}
+.vsaved{padding:10px;margin:0 -10px;background:var(--surface-2);border-radius:6px;} .vsaved label{min-width:0;} .vsaved select{width:100%;} .vdlg #vDel{color:#c92a2a;}
 @media (max-width:540px){ .vgrid{grid-template-columns:1fr 1fr;} .vgrid.two{grid-template-columns:1fr;} }
 input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--signal);}
 .ticks{position:relative;height:30px;font-size:12px;color:var(--ink-soft);}
@@ -366,6 +367,15 @@ input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--signal);}
   .views{top:auto;right:auto;left:10px;top:62px;max-width:calc(100% - 20px);overflow-x:auto;scrollbar-width:none;}
   .card{left:8px;right:8px;width:auto;bottom:60px;max-height:46%;}
 }
+.mdl-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;background:var(--surface);color:var(--ink);padding:10px 16px;border-radius:4px;box-shadow:var(--shadow);font-size:14px;font-weight:500;}
+.mdl-load[hidden]{display:none;}
+.mdl-load{min-width:280px;}
+.mdl-load .ml-pct{float:right;margin-left:16px;font-variant-numeric:tabular-nums;opacity:.65;}
+.mdl-load .ml-bar{position:relative;height:6px;margin-top:9px;border-radius:3px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden;}
+.mdl-load .ml-bar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:var(--accent);transition:width .2s ease;}
+.mdl-load .ml-bar i.busy{width:35%;transition:none;animation:mlBusy 1.1s ease-in-out infinite;}
+@keyframes mlBusy{0%{left:-35%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.mdl-load .ml-bar i.busy{animation:none;left:0;width:100%;opacity:.5;}}
 .stage-title{display:none;position:absolute;left:12px;top:10px;right:12px;z-index:3;}
 .stage-title h1{font-family:var(--font-head);font-weight:700;font-size:24px;line-height:1;margin:0;}
 .stage-title p{margin:2px 0 0;font-size:13px;color:var(--ink-soft);}
@@ -453,6 +463,7 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
             <label class="switch"><input type="checkbox" id="tWater" checked>Water</label>
             <label class="switch"><input type="checkbox" id="tZones">Hull zones</label>
             <label class="switch"><input type="checkbox" id="tMarkers">Markers</label>
+            <label class="switch" id="tMhWrap" style="display:none" title="The hull surface the planner measured and plans on: its areas, lanes and runs"><input type="checkbox" id="tMh">Measured hull</label>
             <label class="switch"><input type="checkbox" id="tCz">Cleaning zones</label>
             <label class="switch"><input type="checkbox" id="tDz">Deck zones</label>
           </div>
@@ -617,6 +628,7 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
       <div class="scrub-bar"><div class="scrub-wins" id="scrubWins"></div><input type="range" id="scrubT" min="0" max="1000" step="1" value="0" aria-label="Simulation time: drag to any moment of the operation"></div>
       <span class="scrub-time" id="scrubTime"></span>
     </div>
+    <div class="mdl-load" id="mdlLoad" role="status" hidden><span id="mdlLoadTxt"></span><span class="ml-pct" id="mdlLoadPct"></span><div class="ml-bar" aria-hidden="true"><i id="mdlLoadBar"></i></div></div>
     <div class="stage-title"><h1>Vessel Hull Planner</h1><p>LUDRICK, MR product tanker, 183 m by 32.2 m</p></div>
     <div class="demo-cap" id="demoCap" aria-live="polite"></div>
     <button type="button" class="demo-stop" id="demoStop" hidden>Stop demo</button>
@@ -637,8 +649,10 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
   <dialog id="vesselDlg" class="vdlg" aria-labelledby="vdlgTitle">
     <form id="vesselForm" novalidate>
       <h2 id="vdlgTitle">Vessel</h2>
-      <p class="vnote">Choose the hull type first, then enter the particulars. For a monohull you can also look up an IMO number.</p>
-      <label>Hull type<select id="vType"><option value="mono">Monohull: tanker or bulk carrier</option><option value="cat">Catamaran (multihull) ferry</option><option value="cruise">Cruise ship</option><option value="frigate">RAN</option><option value="dbl" disabled>Double-ended ferry (coming next)</option></select></label>
+      <p class="vnote">Pick a saved vessel, or choose the hull type and enter the particulars. For a monohull you can also look up an IMO number.</p>
+      <div class="vrow vsaved"><label>Saved vessels<select id="vSaved"><option value="">Choose a vessel…</option></select></label><button type="button" id="vDel" hidden>Delete</button></div>
+      <p class="vmsg" id="vSavedMsg" role="status"></p>
+      <label>Hull type<select id="vType"><option value="mono">Monohull: tanker or bulk carrier</option><option value="cat">Catamaran (multihull) ferry</option><option value="cruise">Cruise ship</option><option value="frigate">RAN</option><option value="ropax">Ro-Pax ferry</option><option value="deferry">Double-ended ferry</option><option value="cargo">General cargo ship</option><option value="cargopax">Cargo-passenger ship</option><option value="workboat">Patrol / survey workboat</option><option value="crewboat">Offshore support catamaran</option><option value="qoak">BC Ferries C-class (Queen of Oak Bay)</option></select></label>
       <div class="vrow" id="vImoRow"><label>IMO number<input id="vImo" inputmode="numeric" maxlength="7" placeholder="7 digits"></label><button type="button" id="vLookup">Look up</button></div>
       <p class="vmsg" id="vMsg" role="status"></p>
       <label>Vessel name<input id="vName" maxlength="28"></label>
@@ -667,10 +681,10 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
       </div>
       <div id="vCruiseF" hidden>
         <div class="vgrid">
-          <label>Length overall (m)<input id="rLoa" type="number" step="0.1" min="60" max="400"></label>
+          <label>Length overall (m)<input id="rLoa" type="number" step="0.1" min="15" max="400"></label>
           <label>Length between perpendiculars (m)<input id="rLbp" type="number" step="0.1" min="50" max="400" placeholder="optional"></label>
-          <label>Beam, moulded (m)<input id="rBeam" type="number" step="0.1" min="10" max="70"></label>
-          <label>Draught (m)<input id="rDraft" type="number" step="0.05" min="2" max="15"></label>
+          <label>Beam, moulded (m)<input id="rBeam" type="number" step="0.1" min="3" max="70"></label>
+          <label>Draught (m)<input id="rDraft" type="number" step="0.05" min="0.5" max="15"></label>
         </div>
       </div>
       <fieldset class="venv"><legend>Conditions</legend>
@@ -685,7 +699,7 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
         <p class="vnote small">These apply straight away. Seafloor and depth are the same settings as in step 1, Vessel and draught.</p>
         <div class="venv-demo"><button type="button" id="vDemo">Run demo</button><span class="vnote small">A cinematic run-through of four robots cleaning this vessel, from all four deployment points, by day and by night. Press Esc or click the view to stop.</span></div>
       </fieldset>
-      <div class="vbtns"><button type="button" id="vReset">Standard model</button><span></span><button type="button" id="vCancel">Cancel</button><button type="button" class="primary" id="vApply">Apply</button></div>
+      <div class="vbtns"><button type="button" id="vReset">Standard model</button><span></span><button type="button" id="vSave" title="Keep this hull type and these particulars in the saved vessels list, under the vessel name">Save to list</button><button type="button" id="vCancel">Cancel</button><button type="button" class="primary" id="vApply">Apply</button></div>
     </form>
   </dialog>
 </div>
@@ -1442,6 +1456,44 @@ function weathering(){
 const waterTex=(()=>{ const [c,g]=cv(256,256), gr=g.createRadialGradient(128,128,0,128,128,128); gr.addColorStop(0,'rgba(59,142,164,1)'); gr.addColorStop(0.55,'rgba(59,142,164,0.9)'); gr.addColorStop(1,'rgba(59,142,164,0)'); g.fillStyle=gr; g.fillRect(0,0,256,256); return new THREE.CanvasTexture(c); })();
 const water=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600),new THREE.MeshBasicMaterial({map:waterTex,transparent:true,opacity:0.3,depthWrite:false,side:THREE.DoubleSide}));
 water.rotation.x=-Math.PI/2; water.renderOrder=5; scene.add(water);
+const SKY=(()=>{
+  const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,
+    uniforms:{uSun:{value:new THREE.Vector3(80,160,110).normalize()},uNight:{value:0},uUnder:{value:0}},
+    vertexShader:`varying vec3 vDir;
+      void main(){ vDir=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); p.z=p.w*0.99999; gl_Position=p; }`,
+    fragmentShader:`precision highp float; varying vec3 vDir; uniform vec3 uSun; uniform float uNight; uniform float uUnder;
+      float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+      float vn(vec2 p){ vec2 i=floor(p), f=fract(p), u=f*f*(3.0-2.0*f);
+        return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),u.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),u.x),u.y); }
+      float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+vec2(3.1,1.7); a*=0.5; } return v; }
+      void main(){
+        vec3 d=normalize(vDir); float e=d.y; vec3 c;
+        if(uUnder>0.5){                                                                       // the camera is under the surface: water all round
+          c=e<0.0?mix(vec3(0.10,0.30,0.38),vec3(0.03,0.11,0.16),smoothstep(0.0,0.7,-e)):mix(vec3(0.10,0.30,0.38),vec3(0.40,0.64,0.70),smoothstep(0.0,0.9,e));
+          c+=vec3(0.22,0.27,0.25)*smoothstep(0.62,0.70,e);                                    // the bright window overhead (light through the surface)
+          if(uNight>0.5) c*=0.16;
+        } else if(uNight<0.5){
+          float t=clamp(e,0.0,1.0);
+          c=mix(vec3(0.83,0.88,0.92),vec3(0.47,0.67,0.88),smoothstep(0.0,0.2,t));          // haze at the horizon into sky blue
+          c=mix(c,vec3(0.21,0.42,0.73),smoothstep(0.2,0.9,t));                               // deeper blue overhead
+          if(e>0.0){                                                                          // fair-weather cloud on a flat layer, thinning into the haze
+            vec2 uv=d.xz/(e+0.08); float n=fbm(uv*0.55+vec2(7.0,2.0)), n2=fbm(uv*1.9+vec2(1.3,5.1));
+            float cov=smoothstep(0.50,0.74,n*0.75+n2*0.35)*smoothstep(0.015,0.22,e)*0.9;
+            c=mix(c,mix(vec3(0.98,0.98,0.99),vec3(0.73,0.78,0.84),smoothstep(0.55,0.95,n2)),cov); }
+          float s=max(dot(d,uSun),0.0); c+=vec3(1.0,0.96,0.88)*(pow(s,800.0)*1.5+pow(s,40.0)*0.2+pow(s,6.0)*0.06);
+          if(e<0.0){ float u=clamp(-e,0.0,1.0); c=mix(vec3(0.56,0.67,0.74),vec3(0.22,0.38,0.48),smoothstep(0.0,0.25,u)); }   // the sea
+        } else {
+          float t=clamp(e,0.0,1.0); c=mix(vec3(0.06,0.105,0.17),vec3(0.01,0.022,0.05),smoothstep(0.0,0.6,t));
+          if(e>0.02){ vec3 q=d*220.0, ip=floor(q), f=fract(q)-0.5; float r=h21(ip.xz+ip.y*17.0);
+            c+=vec3(0.85,0.9,1.0)*step(0.985,r)*smoothstep(0.12,0.0,length(f))*(0.5+0.5*h21(ip.zy))*smoothstep(0.02,0.2,e); }
+          if(e<0.0){ float u=clamp(-e,0.0,1.0); c=mix(vec3(0.04,0.07,0.11),vec3(0.01,0.02,0.04),smoothstep(0.0,0.25,u)); }
+        }
+        gl_FragColor=vec4(c,1.0); }`});
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1000,48,24),mat);
+  m.renderOrder=-10; m.frustumCulled=false; m.userData.world=true; m.raycast=()=>{};
+  const wp=new THREE.Vector3();
+  m.onBeforeRender=(r,s,cam)=>{ m.position.copy(cam.position); m.updateMatrixWorld(); water.getWorldPosition(wp); mat.uniforms.uUnder.value=cam.position.y<wp.y-0.05?1:0; };   // centred on the camera: the sky stays at infinity
+  scene.add(m); return m; })();
 const wlLine=new THREE.LineLoop(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xe8fbff,transparent:true,opacity:0.9}));
 wlLine.renderOrder=6; scene.add(wlLine);
 function setWaterline(h){
@@ -2134,7 +2186,7 @@ function buildRun(key){
     const af=tetherFixed(r,cfg.alt); r.alt={pts:ap,nrm:an,cum:ac,len:ac[ac.length-1],fixed:af,fixedLen:pathLen(af),ds:cfg.alt}; }
   const n=r.pts.length, cum=new Float64Array(n); for(let i=1;i<n;i++) cum[i]=cum[i-1]+r.pts[i].distanceTo(r.pts[i-1]);
   const last=r.fixed[r.fixed.length-1], side=runSide(r); let mx=0;
-  for(let i=0;i<n;i+=4){ const p=r.pts[i]; if(p.y>draught) continue; const L2=r.fixedLen+drapedLen(last,p,side,24); if(L2>mx) mx=L2; }
+  const tStep=genHull(HULL.G)?Math.max(4,Math.ceil(n/600)):4; for(let i=0;i<n;i+=tStep){ const p=r.pts[i]; if(p.y>draught) continue; const L2=r.fixedLen+drapedLen(last,p,side,24); if(L2>mx) mx=L2; }
   r.cum=cum; r.maxT=mx; r.cleanLen=cum[n-1]-cum[Math.max(0,r.transitN-1)]; r.paidOut=Math.min(TETHER,Math.ceil((mx+0.5)/5)*5);
   { // passes of the deployment point: where the cleaning track crosses (or turns at) the deployment point's frame
     const ds=dsOf(r.dsKey||cfg.ds), xdp=((ds.x0+ds.x1)/2-X0)*VS.sx, i0=Math.max(1,r.transitN), s0=cum[Math.max(0,r.transitN-1)], pf=[]; let best=null;
@@ -2903,6 +2955,7 @@ const byId={}; FEATURES.forEach(f=>byId[f.id]=f);
 
 /* Resolve marker anchor points and normals */
 function anchorOf(p){
+  if(p.w) return {p:new V3(...p.w), n:new V3(...p.n).normalize()};                    // a point already in the scene (another vessel's fittings)
   if(p.ex) return {p:new V3(p.ex[0]-X0,p.ex[1],p.ex[2]), n:new V3(...p.n).normalize()};
   if(p.bottom) return {p:new V3(p.x-X0,0,p.z), n:new V3(0,-1,0)};
   const q=surf(p.x,p.h,p.side);
@@ -2913,7 +2966,7 @@ function anchorOf(p){
 /* ================= Markers ================= */
 const markerTex={};
 function getMarkerTex(f,sel){
-  const key=f.num+(sel?'s':'');
+  const key=f.num+(f.niche?'n':'')+(sel?'s':'');
   if(markerTex[key]) return markerTex[key];
   const [c,g]=cv(100,100), cx=50, cy=50;
   ellipse(g,cx,cy,48,48); g.fillStyle='rgba(255,255,255,.92)'; g.fill();
@@ -3026,7 +3079,7 @@ function renderCard(f){
   const b=$('cardBadge'); b.textContent=f.num; b.className='badge lg'+(f.niche?' niche':'');
   $('cardTitle').textContent=f.name;
   $('cardChips').innerHTML=`<span class="chip">${f.sideTxt}</span>`+(f.niche?'<span class="chip niche">Niche area</span>':'');
-  $('cardWhere').textContent=f.where+(VESSEL.standard?'':' (Distances quoted are for the 183 m standard model.)'); $('cardWhat').textContent=f.what;
+  $('cardWhere').textContent=f.where+(VESSEL.standard||f.own?'':' (Distances quoted are for the 183 m standard model.)'); $('cardWhat').textContent=f.what;
   $('cardWatch').innerHTML=f.watch.map(w=>`<li>${w}</li>`).join('');
   updateCardDepth();
 }
@@ -3049,7 +3102,7 @@ $('viewSel').addEventListener('change',e=>{ const v=e.target.value; if(!v) retur
 function setNight(on){ NIGHT=on; document.querySelector('.stage').classList.toggle('night',on); 
   hemi.intensity=on?0.16:0.78; hemi.color.set(on?0x9fb3d6:0xffffff); hemi.groundColor.set(on?0x0b1420:0x5d6c78);
   sun.intensity=on?0.12:0.62; sun.color.set(on?0xa9bde6:0xffffff); under.intensity=on?0.05:0.42; under2.intensity=on?0.03:0.22;
-  water.material.color.set(on?0x2f4a63:0xffffff); if(SEABED.mesh) SEABED.mesh.material.color.set(on?0x55606a:0xffffff); }
+  water.material.color.set(on?0x2f4a63:0xffffff); SKY.material.uniforms.uNight.value=on?1:0; if(SEABED.mesh) SEABED.mesh.material.color.set(on?0x55606a:0xffffff); }
 // ---- cinematic demo: four robots on four zones, day then night, close-ups tracking along the hull and wide panning shots ----
 const DEMO={on:false};
 const easeIO=u=>u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
@@ -3280,6 +3333,8 @@ let TCZ=null;
 function loop(now){
   requestAnimationFrame(loop);
   SLIME.u.uWL.value=draught; SLIME.u.uSlime.value=SLIME.on?SLIME.level:0;
+  { const gen=!!(HULL.cat&&HULL.G&&HULL.G.model&&MODELS[HULL.G.model]&&MODELS[HULL.G.model].generic), w=$('tMhWrap'); if(w&&(w.style.display!=='none')!==gen) w.style.display=gen?'':'none';
+    if(gen){ const on=$('tCz').checked||SLIME.on||$('tMh').checked; for(const m of catHulls) if(m.visible!==on) m.visible=on; } }   // a 3D-file model shows as it is: its measured hull surface only carries the zone colours and the biofilm
   if(DEMO.on){ anim=null; demoFrame(now); }
   if(anim){
     const k=clamp((now-anim.start)/anim.dur,0,1), e=k<0.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
@@ -3464,9 +3519,9 @@ function catDPs(G){ const out=[];
     return out; }
   // DS1 and DS3 are at the bow railing on the foredeck; DS2 and DS4 at the aft deck
   const xf=G.dpX?G.dpX[0]:G.L*0.9, xa=G.dpX?G.dpX[1]:1.6;
-  for(const [key,s,xc] of [['DS1',1,xf],['DS2',1,xa],['DS3',-1,xf],['DS4',-1,xa]]){
+  for(const [key,s,xc] of [['DS1',1,xf],['DS2',1,xa],['DS3',-1,xf],['DS4',-1,xa]].filter(d=>!(G.dpOne&&/^DS[24]$/.test(d[0])))){
     const e=G.de?G.de(xc):G.c+G.w(xc,G.Dt(xc)), x0=X0-G.L/2+xc;
-    out.push({key,s,x0:x0-0.6,x1:x0+0.6,z0:s*(e-1.1),z1:s*(e-0.1),kind:'deploy',name:'Deployment point '+key.slice(2)}); }
+    out.push({key,s,x0:x0-0.6,x1:x0+0.6,z0:s*(e-1.1),z1:s*(e-0.1),kind:'deploy',name:G.dpOne?(s>0?'Deployment point 1, starboard, midships':'Deployment point 2, port, midships'):'Deployment point '+key.slice(2)}); }
   return out; }
 let CAT_DS=[];
 function catTetherFixed(run,dsKey){ const G=HULL.G, ds=dsOf(dsKey||run.dsKey||run.cfg.ds), s=ds.s, xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)), path=[];
@@ -3511,21 +3566,20 @@ function catURanges(spec,G,x){ if(spec.niche||spec.part) return []; if(spec.gf){
   return spec.band!=null?[[0,f],[1-f,1]]:(f<0.5?[[f,1-f]]:[]); }
 // fittings under each hull the robots must keep clear of: the A-bracket legs, the rudder and its stock, the anode bar, and the shaft
 // where it runs too close under the hull for the robot before entering it. Boxes in (x along the hull, z across from its centre, + outboard)
-function catKeepOut(G){ if(G.mono) return G.keep||[]; const xBr=G.xp+0.55, xa=G.xp+1.7, sh=x=>G.hp+0.12*(x-G.xp); let xs0=null, xs1=null;
+function catKeepOut(G){ if(G.mono) return G.keep||[]; if(G.keepM) return G.keepM; const xBr=G.xp+0.55, xa=G.xp+1.7, sh=x=>G.hp+0.12*(x-G.xp); let xs0=null, xs1=null;
   for(let x=xBr+0.3;x<G.L*0.6;x+=0.05){ const gap=G.hk(x)-sh(x); if(xs0==null&&gap<0.3) xs0=x; if(gap<=0){ xs1=x; break; } }
   const B=[{x0:xBr-0.05,x1:xBr+0.2,z0:-0.36,z1:0.36}, {x0:G.xr-0.25,x1:G.xr+0.25,z0:-0.07,z1:0.07}, {x0:xa-0.23,x1:xa+0.23,z0:0.25,z1:0.35}];
   if(xs0!=null) B.push({x0:xs0,x1:xs1!=null?xs1:xs0+1,z0:-0.06,z1:0.06}); return B; }
 // steer a hull-bottom lane point round the keep-out boxes: the robot swings out beside each fitting (allowing for its half-width and a
 // margin) and back, easing in over about half a metre either side
-function catAvoid(G,x,g){ if(g.face!=='bot') return null; const k=G.hk(x), C=G.hc(x), u=1-2*g.q, sd=u>=0?1:-1, h=k+(C-k)*Math.abs(u);
-  const zr=sd*G.w(x,h,sd), rw=0.30, rl=0.32, ramp=0.6; let zt=zr, wMax=0;                // robot half-width 0.19 m plus about 0.11 m clearance
+function catAvoid(G,x,g){ if(g.face!=='bot') return null; const zOf=q=>G.pt('bot',x,q,1)[2]-G.c;
+  const zr=zOf(g.q), rw=0.30, rl=0.32, ramp=0.6; let zt=zr, wMax=0;                // robot half-width 0.19 m plus about 0.11 m clearance
   for(const b of (G._ko||(G._ko=catKeepOut(G)))){ const zlo=b.z0-rw, zhi=b.z1+rw; if(zr<=zlo||zr>=zhi) continue;
     const dx=Math.max(b.x0-rl-x,x-(b.x1+rl),0); if(dx>=ramp) continue; const wgt=dx<=0?1:0.5*(1+Math.cos(Math.PI*dx/ramp));
     if(wgt>wMax){ const tgt=zr>=(b.z0+b.z1)/2?zhi:zlo; wMax=wgt; zt=zr+(tgt-zr)*wgt; } }
   if(wMax===0) return null;
-  const sd2=zt>=0?1:-1, want=Math.min(Math.abs(zt),G.bc(x,sd2)*0.98); let lo=0, hi=1;
-  for(let i=0;i<16;i++){ const m=(lo+hi)/2; if(G.w(x,k+(C-k)*m,sd2)<want) lo=m; else hi=m; }
-  return {face:'bot',q:(1-sd2*(lo+hi)/2)/2}; }
+  let lo=0, hi=1; for(let i=0;i<24;i++){ const m=(lo+hi)/2; if(zOf(m)>zt) lo=m; else hi=m; }      // z falls from the outboard bilge to the inboard one
+  return {face:'bot',q:(lo+hi)/2}; }
 // ---- cruise ship tracks: straight lanes as on the tanker, routes over the hull round the appendages, propeller and rudder tracks ----
 // inside (or within a margin of) a shaft, bracket, skeg, propeller or rudder
 function cruiseBlocked(G,x,h,z,m){ m=m==null?0.45:m;
@@ -3574,10 +3628,18 @@ function cruiseRoute(ds,top,entry,pr){ const G=HULL.G, s=ds.s, pts=[top.clone(),
   if(G.mono&&!podMode()&&!ds.pier){ const xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk));              // from the deck: over the rail, hanging just below the deck edge, then
     pts.splice(1,0,CW(xd,dk+1.15,s*(e+0.2)),CW(xd,dk-0.6,s*(e+0.18))); nrm[0]=new V3(0,1,0); nrm.splice(1,0,new V3(0,0,s),new V3(0,0,s)); }   // lowered straight down
   if(pr&&pr.u!=null){ const xd=clamp(catX(ds),0.4,G.L-1), add=a=>{ for(const q of a){ pts.push(q.p.clone()); nrm.push(q.n.clone()); } };
-    const st=cruiseSurfH(G,xd,Math.min(draught,G.Dc)-0.06,s,0.06); if(st){ pts.push(st.p); nrm.push(st.n); }
-    if(pr.s!=null&&pr.s!==s){ let xc=clamp(pr.x,0.5,G.L-0.5); if(G.skeg&&cruiseBlocked(G,xc,G.hk(xc)+0.1,0.05)) xc=G.skeg.x1+1.2;   // the far half of the bottom: under the keel clear of the skeg
-      add(cruiseGridPath(G,s,{x:xd,u:0.004},{x:xc,u:0.494})); add(cruiseGridPath(G,-s,{x:xc,u:0.494},{x:pr.x,u:pr.u})); }
-    else add(cruiseGridPath(G,s,{x:xd,u:0.004},{x:pr.x,u:pr.u})); }
+    let u0=0.004; const hb=genHull(G)?genBK(G,xd):null, gT=hb!=null?catGirthPt(G,pr.x,pr.u):null, hbT=genBK(G,pr.x);
+    if(hb!=null&&!(gT&&gT.face==='out'&&hbT!=null&&gT.q>hbT)){   // a bilge keel between the waterline and the zone: lowered beside the hull, clear of the keel, landed below it
+      const T0=Math.min(draught,G.Dc)-0.06, zo=G.w(xd,T0)+0.9, hl=Math.max(G.hk(xd)+0.3,hb-GEN_BKC-0.2), S=cruiseSec(G,xd);
+      pts.push(CW(xd,T0,s*zo)); nrm.push(new V3(0,0,s)); pts.push(CW(xd,hl,s*zo)); nrm.push(new V3(0,0,s));
+      const ld=cruiseSurfH(G,xd,hl,s,0.06); if(ld){ pts.push(ld.p); nrm.push(ld.n); } if(S.t>0) u0=clamp((S.aT-S.at(hl))/S.t,0.004,0.49); }
+    else { const st=cruiseSurfH(G,xd,Math.min(draught,G.Dc)-0.06,s,0.06); if(st){ pts.push(st.p); nrm.push(st.n); } }
+    if(pr.s!=null&&pr.s!==s){ let xc=clamp(pr.x,0.5,G.L-0.5);   // the far half of the bottom: under the hull where the centreline is clear of any skeg
+      if(cruiseBlocked(G,xc,G.hk(xc)+0.1,0.05)){ if(G.skeg) xc=G.skeg.x1+1.2; else { let best=null;
+          for(let d=0.5;d<G.L&&best==null;d+=0.5) for(const xx of [xc-d,xc+d]) if(xx>0.5&&xx<G.L-0.5&&G.w(xx,G.hk(xx)+0.3)>0.3&&!cruiseBlocked(G,xx,G.hk(xx)+0.1,0.05)){ best=xx; break; }
+          if(best!=null) xc=best; } }
+      add(cruiseGridPath(G,s,{x:xd,u:u0},{x:xc,u:0.494})); add(cruiseGridPath(G,-s,{x:xc,u:0.494},{x:pr.x,u:pr.u})); }
+    else add(cruiseGridPath(G,s,{x:xd,u:u0},{x:pr.x,u:pr.u})); }
   const cum=new Float64Array(pts.length); for(let i=1;i<pts.length;i++) cum[i]=cum[i-1]+pts[i].distanceTo(pts[i-1]); return {pts,nrm,cum,len:cum[cum.length-1]}; }
 // a route over the hull on one side between two points (x, girth share u), round the appendages and pulled tight; kept for reuse
 function cruiseGridPath(G,s,a,b){ const Gd=cruiseGrid(G,s), src=cruiseNode(Gd,G,a.x,a.u), dst=cruiseNode(Gd,G,b.x,b.u); if(src<0||dst<0) return [];
@@ -3587,9 +3649,18 @@ function cruiseGridPath(G,s,a,b){ const Gd=cruiseGrid(G,s), src=cruiseNode(Gd,G,
 // a straight run over the hull between two points (straight in length and girth), or null if it would touch an appendage
 function cruiseStraight(G,s,a,b){ const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,(b.u-a.u)*(catGirth(G,(a.x+b.x)/2)||1))/0.3)), out=[];
   for(let i=1;i<=n;i++){ const f=i/n, x=a.x+(b.x-a.x)*f, u=a.u+(b.u-a.u)*f, g=catGirthPt(G,x,u); if(!g) return null; const r=catSurf(g.face,x,g.q,s,0.06);
-    if(cruiseBlocked(G,x,r.p.y,Math.abs(r.p.z))) return null; out.push({p:r.p,n:r.n,par:{x,u,s}}); } return out; }
+    if(cruiseBlocked(G,x,r.p.y,Math.abs(r.p.z))) return null; out.push({p:r.p,n:r.n,par:{x,u,s}}); } return genHull(G)?cruiseRefine(G,s,a,b,out):out; }
+function cruiseRefine(G,s,a,b,out){ const at=f=>{ const x=a.x+(b.x-a.x)*f, u=a.u+(b.u-a.u)*f, g=catGirthPt(G,x,u); if(!g) return null; const r=catSurf(g.face,x,g.q,s,0.06);
+    if(cruiseBlocked(G,x,r.p.y,Math.abs(r.p.z))) return null; return {p:r.p,n:r.n,par:{x,u,s},f}; };
+  const n=out.length; let L=[at(0)||{p:null,f:0}].concat(out.map((q,i)=>Object.assign(q,{f:(i+1)/n})));
+  for(let pass=0;pass<5;pass++){ const N=[L[0]]; let more=false;
+    for(let i=1;i<L.length;i++){ const A=L[i-1], B=L[i]; if(A.p&&A.p.distanceTo(B.p)>0.4){ const m=at((A.f+B.f)/2); if(!m) return null; N.push(m); more=true; } N.push(B); }
+    L=N; if(!more) break; }
+  return L.slice(1); }
 // from one point on the hull to another: straight if that's clear, otherwise round the appendages, pulled tight
-function cruiseLink(G,s,a,b){ if(a.s!=null&&b.s!=null&&a.s!==b.s){ let xc=(a.x+b.x)/2; if(G.skeg&&cruiseBlocked(G,xc,G.hk(xc)+0.1,0.05)) xc=G.skeg.x1+1.2;   // across under the keel
+function cruiseLink(G,s,a,b){ if(a.s!=null&&b.s!=null&&a.s!==b.s){ let xc=(a.x+b.x)/2; if(cruiseBlocked(G,xc,G.hk(xc)+0.1,0.05)){ if(G.skeg) xc=G.skeg.x1+1.2; else { let best=null;
+      for(let d=0.5;d<G.L&&best==null;d+=0.5) for(const xx of [xc-d,xc+d]) if(xx>0.5&&xx<G.L-0.5&&G.w(xx,G.hk(xx)+0.3)>0.3&&!cruiseBlocked(G,xx,G.hk(xx)+0.1,0.05)){ best=xx; break; }
+      if(best!=null) xc=best; } }   // across under the keel
     return cruiseLink(G,a.s,a,{x:xc,u:0.494,s:a.s}).concat(cruiseLink(G,b.s,{x:xc,u:0.494,s:b.s},b)); }
   const st=cruiseStraight(G,s,a,b); if(st) return st;
   const Gd=cruiseGrid(G,s), src=cruiseNode(Gd,G,a.x,a.u), dst=cruiseNode(Gd,G,b.x,b.u); if(src<0||dst<0||src===dst) return [];
@@ -3717,7 +3788,7 @@ function cruiseZoneMap(){ const G=HULL.G; if(!G||!G.mono||!G.marks) return; cons
   Z.tex.needsUpdate=true; }
 // a layout zone's area: the side from the waterline to the flat bottom, and the flat bottom (one half, or both for layer 1's bottom zones)
 function cruiseLayerArea(sp){ const G=HULL.G, xr=sp.xr(G), x0=Math.max(0,xr[0]), x1=Math.min(G.L,xr[1]), dx=0.25; let A=0;
-  for(let x=x0+dx/2;x<x1;x+=dx){ const S=cruiseSec(G,x); if(!(S.t>0)) continue; const F=cruiseFlat(G,x), side=S.aT-S.at(F.flat?F.h:S.k), bot=F.flat?S.at(F.h):0;
+  for(let x=x0+dx/2;x<x1;x+=dx){ const S=cruiseSec(G,x); if(!(S.t>0)) continue; const F=cruiseFlat(G,x), hbk=genHull(G)&&!G.cdKeel?genBK(G,x):null, side=hbk!=null?S.aT-S.at(hbk):S.aT-S.at(F.flat?F.h:S.k), bot=hbk!=null?S.at(hbk):F.flat?S.at(F.h):0;
     const f=S.aT>0?S.t/(2*S.aT):1;                                     // measured to the same girth as the wetted surface
     const st=sp.part==='stern'&&x>=CM(G).aft;                         // the stern zone forward of the stern draught marks: the run only
     A+=dx*f*(sp.part==='side'?side:sp.part==='botX'?2*bot:st?bot:side+bot); }
@@ -3815,8 +3886,140 @@ function cruiseLayerTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp
     go(full,false); for(const k of ['oo','oi','fi','fo']) if(parts[k].length){ go(parts[k],rev); rev=!rev; } }
   if(first) return {pts:[top,entry],nrm:[new V3(0,0,s),new V3(0,0,s)],lanes:0,transitN:2,par:[null,null],area:0};
   return {pts,nrm,lanes:nL,transitN,par,area:cruiseLayerArea(sp)}; }
+// ---- the model hulls' zone tracks: simple, realistic and in proportion to each hull ----
+// where the zones split. The bow and stern zones start where the flat bottom ends (where the keel starts to rise, or the flat narrows
+// to half its width amidships), held to between 12% and 25% of the underwater length at each end; the stern zone always takes in
+// the shafts, brackets, propellers and rudders (and the bow zone any gear at the bow). Midships splits the rest: the sides forward
+// and aft, and the flat bottom forward and aft
+function genBounds(G){ const key=draught.toFixed(3), C=G._gb||(G._gb={}); if(C[key]) return C[key];
+  const T=Math.min(draught,G.Dc)-0.05, mid=G.marks.mid; let xa=0, xf=G.L;
+  for(let x=0;x<=G.L;x+=0.1) if(G.hk(x)<T-0.05&&G.w(x,T)>0.05){ xa=x; break; }
+  for(let x=G.L;x>=0;x-=0.1) if(G.hk(x)<T-0.05){ xf=x; break; }
+  const Lw=Math.max(1,xf-xa), F0=cruiseFlat(G,mid), f0=F0.flat?F0.z:0, k0=G.hk(mid);
+  const flatOK=x=>{ if(G.hk(x)>k0+0.15) return false; const F=cruiseFlat(G,x); return F.flat&&F.z>=0.5*f0; };
+  let fa=mid, ff=mid;
+  if(f0>0){ while(fa>xa&&flatOK(fa-0.25)) fa-=0.25; while(ff<xf&&flatOK(ff+0.25)) ff+=0.25; } else { fa=xa+0.2*Lw; ff=xf-0.2*Lw; }
+  let aft=clamp(fa,xa+0.12*Lw,xa+0.25*Lw), fwd=clamp(ff,xf-0.25*Lw,xf-0.12*Lw);
+  for(const b of G.keep||[]){ if(b.x1<mid) aft=Math.max(aft,Math.min(b.x1+1.0,xa+0.3*Lw)); else if(b.x0>mid&&b.h0<T-0.5) fwd=Math.min(fwd,Math.max(b.x0-1.0,xf-0.3*Lw)); }
+  if(G.skeg) aft=Math.max(aft,G.skeg.x1+0.4);
+  // bilge keels: the sides and bottom zones take in their full length (the bow and stern zones start where they end), so no lane
+  // ever has to cross one
+  if(G.bk){ aft=clamp(G.bk.x0,xa+0.12*Lw,xa+0.35*Lw); fwd=clamp(G.bk.x1,xf-0.35*Lw,xf-0.12*Lw); }
+  const v={mid,fwd,aft,flat:aft,xa,xf}; v.marks=Object.assign({},G.marks,{fwd,aft,flat:aft}); return C[key]=v; }
+function genHull(G){ return !!(G&&G.mono&&G.model&&MODELS[G.model]&&MODELS[G.model].generic); }
+// the bilge keel's root height at x, where the hull has one there (null elsewhere); lanes keep 0.4 m clear of the root each side
+const GEN_BKC=0.4, genBK=(G,x)=>G&&G.bk&&x>=G.bk.x0&&x<=G.bk.x1?G.bk.h(x):null;
+// a point on the bottom a distance z out from the centreline. Many hulls are flat right out from the keel at the keel's own height,
+// so the point is found across the bottom's own surface rather than from a height (every point of that flat is at the same height)
+function cruiseSurfZ(G,x,z,s,off){ const S=cruiseSec(G,x); if(!(S.t>0)) return null;
+  const zb=q=>Math.abs(G.pt('bot',x,q,1)[2]);
+  if(!(zb(0)>z)){ let lo=S.C, hi=S.T; if(!(G.w(x,hi)>z)) return null; for(let i=0;i<24;i++){ const m=(lo+hi)/2; if(G.w(x,m)<z) lo=m; else hi=m; } return cruiseSurfH(G,x,(lo+hi)/2,s,off); }
+  let lo=0, hi=0.5; for(let i=0;i<26;i++){ const m=(lo+hi)/2; if(zb(m)>z) lo=m; else hi=m; }
+  const q=(lo+hi)/2, r=catSurf('bot',x,q,s,off), a=z<=G.w(x,S.k+0.001)?z:Math.max(z,S.at(r.p.y));
+  return {p:r.p,n:r.n,par:{face:'bot',q,x,u:clamp((S.aT-a)/S.t,0,0.5),s}}; }
+// lane depths over a stretch of the hull: from just under the waterline (or the top given) down, a lane apart over the hull's surface.
+// Where the hull slopes the depth step shrinks so there's no gap (judged on the steeper two-thirds of the stretch at each depth)
+function genDepths(G,lane,x0,x1,top){ const key=[draught.toFixed(3),lane,x0.toFixed(1),x1.toFixed(1),top.toFixed(2)].join('|'), c=G._gdh||(G._gdh={}); if(c[key]) return c[key];
+  const T=Math.min(draught,G.Dc)-0.02, n=48;
+  const ok=(x,h)=>{ if(h<=G.hk(x)+0.03||h>T||!(G.w(x,h)>0.15)) return false; const F=cruiseFlat(G,x); return !F.flat||h>F.h+0.02; };
+  const rAt=h=>{ const v=[]; for(let i=0;i<=n;i++){ const x=x0+(x1-x0)*i/n; if(!ok(x,h)) continue; const dz=(G.w(x,Math.min(T,h+0.03))-G.w(x,Math.max(G.hk(x),h-0.03)))/0.06; v.push(Math.min(G.cdKeel?12:4,Math.sqrt(1+dz*dz))); }
+    if(!v.length) return 1; v.sort((p,q)=>p-q); return 1/v[Math.min(v.length-1,Math.floor(v.length*0.65))]; };
+  const H=[]; let h=Math.min(top,T)-0.4*lane*rAt(Math.min(top,T)-0.05), g=0;
+  while(h>0.03&&g++<900){ H.push(h); let d=lane*rAt(h); d=lane*rAt(h-d/2); h-=Math.max(0.04,d); }
+  return c[key]=H; }
+// a model hull zone's track. It starts with the run from the deployment site. Sides, bow and stern: lanes fore and aft at constant
+// depths (held on the depth sensor), back and forth from the end nearest the deployment site and working down, to the flat bottom's
+// edge (or the keel where there's no flat bottom), then one lane along that edge so the side meets the bottom with no strip between.
+// The sides share their depths so lanes line up from zone to zone. Flat bottom: straight lanes across it, bilge to bilge, from
+// midships working away; the bow and stern zones cross their own half of any flat bottom, bilge to centreline (the stern's run from the
+// transom working forward and down). In the stern zone the pieces outboard of the shaft line are done first, then the robot moves
+// in over the shaft once and does the inboard pieces, so the tether can't wrap round a shaft or propeller. Lanes keep 0.3 m clear of
+// the shafts, brackets, propellers and rudders; broken lanes are joined round them.
+function genLayerTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp=cfg.spec, B=genBounds(G), T=Math.min(draught,G.Dc)-0.02, xr=sp.xr(G);
+  const x0=Math.max(0.3,xr[0]), x1=Math.min(G.L-0.3,xr[1]), dx=0.5, MG=0.3, part=sp.part, zS=cruiseShaftZ(G), K=G.skeg;
+  const pts=[], nrm=[], par=[]; let transitN=0, first=true, nL=0, swim=false;
+  const xs=[]; for(let x=x0;x<x1+dx/2;x+=dx) xs.push(Math.min(x,x1));
+  const yMax=Math.min(draught,G.Dc)-(part==='stern'?0.3:0.05);
+  // each point carries its place round the hull as the moves between lanes read it (the same girth measure), so a move lands where
+  // the lane is
+  const surf=q=>{ const r=q.r?{p:q.r.p,n:q.r.n,par:{face:q.g.face,q:q.g.q,x:q.x,u:q.u,s:q.s}}:q.bot?cruiseSurfZ(G,q.x,q.zo,q.s,0.06):cruiseSurfH(G,q.x,q.h,q.s,0.06);
+    if(r&&r.par&&r.par.face){ const uu=catUAt(G,r.par.x,r.par.face,r.par.q); if(uu!=null) r.par.u=Math.min(0.5,uu); } return r; };
+  const toRuns=L=>{ const runs=[]; let cur=[]; for(const q of L){ let pt=q?surf(q):null; if(pt&&(pt.p.y>yMax||cruiseBlocked(G,q.x,pt.p.y,Math.abs(pt.p.z),MG))) pt=null;
+      if(pt&&cur.length&&pt.p.distanceTo(cur[cur.length-1].p)>1.0){ runs.push(cur); cur=[]; }
+      if(pt){ pt.zo=q.zo!=null?q.zo:Math.abs(pt.p.z); cur.push(pt); } else { if(cur.length) runs.push(cur); cur=[]; } }
+    if(cur.length) runs.push(cur); return runs.filter(r=>r.length>=3&&r[0].p.distanceTo(r[r.length-1].p)>=1.0); };
+  const emit=run=>{ if(first){ const r0=cruiseRoute(ds,top,entry,run[0].par); r0.pts.forEach((p,i)=>{ pts.push(p); nrm.push(r0.nrm[i]); par.push(null); }); transitN=pts.length; first=false; }
+    else if(swim){ const pa=pts[pts.length-1], na=nrm[nrm.length-1], pb=run[0].p, nb=run[0].n;   // off the hull round the bilge keel's edge, and back on
+      pts.push(pa.clone().addScaledVector(na,0.9)); nrm.push(na); par.push(par[par.length-1]); pts.push(pb.clone().addScaledVector(nb,0.9)); nrm.push(nb); par.push(run[0].par); }
+    else if(pts[pts.length-1].distanceTo(run[0].p)>0.45){ const a=par[par.length-1]; if(a&&a.u!=null) for(const l of cruiseLink(G,a.s!=null?a.s:s,a,run[0].par)){ pts.push(l.p); nrm.push(l.n); par.push(l.par); } }
+    swim=false;
+    for(const q of run){ pts.push(q.p); nrm.push(q.n); par.push(q.par); } nL++; };
+  const last=()=>pts.length?pts[pts.length-1]:null;
+  const nearer=r=>{ const l=last(); return l&&l.distanceTo(r[r.length-1].p)<l.distanceTo(r[0].p)?r.slice().reverse():r; };
+  const mz=r=>(r[0].zo+r[r.length-1].zo)/2, inboard=[];
+  // a lane broken into pieces: worked from whichever end is nearer, piece after piece
+  const emitLane=runs=>{ if(!runs.length) return; const l=last(); let rs=runs; if(l&&l.distanceTo(runs[runs.length-1][runs[runs.length-1].length-1].p)<l.distanceTo(runs[0][0].p)) rs=runs.slice().reverse().map(r=>r.slice().reverse()); for(const r of rs) emit(r); };
+  // the stern's steep side: from the top down to where the hull turns gentler than 45 degrees (the run, the counter, the skeg's root)
+  const hE0=x=>{ const k=G.hk(x); for(let h=yMax; h>k+0.05; h-=0.05){ const sl=Math.abs(G.w(x,Math.min(T,h+0.03))-G.w(x,Math.max(k,h-0.03)))/0.06; if(sl>1.0||!(G.w(x,h)>0.15)) return h; } return k; };
+  // smoothed along the hull (the median over 2.5 m) so the line where the side lanes meet the run's lanes is clean
+  const hE=x=>{ const v=[-1,-0.5,0,0.5,1].map(d=>hE0(clamp(x+d*1.25,x0,x1))).sort((p,q)=>p-q); return Math.max(G.hk(x),v[2]); };
+  const HE=part==='stern'&&!G.cdKeel?xs.map(hE):null;
+  // fore-and-aft lanes at constant depth, then the lane along the flat bottom's edge; in the stern, inboard pieces wait till last
+  if(part!=='botX'){
+    const H=part==='side'?genDepths(G,lane,B.aft,B.fwd,T):genDepths(G,lane,x0,x1,part==='stern'?yMax:T);
+    const levels=H.map(h=>xs.map((x,j)=>{ if(h<=G.hk(x)+0.03||h>T||!(G.w(x,h)>0.15)) return null; const hb=genBK(G,x); if(hb!=null) return h>hb+GEN_BKC+0.5*lane?{x,h,s}:null;
+      if(HE) return h>HE[j]+0.02?{x,h,s}:null; const F=cruiseFlat(G,x); return (!F.flat||h>F.h+0.02)?{x,h,s}:null; }));
+    if(!HE) levels.push(xs.map(x=>{ const hb=genBK(G,x); if(hb!=null){ const h=hb+GEN_BKC; return h<T-0.05&&h>G.hk(x)+0.03?{x,h,s}:null; }   // along the bilge keel's top
+      const F=cruiseFlat(G,x); if(!F.flat) return null; const S=cruiseSec(G,x); if(!(S.t>0)||S.aT-S.at(F.h)<0.8*lane) return null;
+      const A=S.at(F.h)+0.5*lane; let lo=F.h, hi=S.T; for(let i=0;i<24;i++){ const m=(lo+hi)/2; if(S.at(m)<A) lo=m; else hi=m; } return {x,h:(lo+hi)/2,s}; }));
+    // a hull worked at constant depth to the keel: the lanes below its bilge keel, the first along its underside, done after those above it
+    const below=G.cdKeel&&G.bk&&part==='side'?[xs.map(x=>{ const hb=genBK(G,x); if(hb==null) return null; const h=hb-GEN_BKC; return h>G.hk(x)+0.03&&G.w(x,h)>0.15?{x,h,s}:null; })]
+      .concat(H.map(h=>xs.map(x=>{ if(h<=G.hk(x)+0.03||h>T||!(G.w(x,h)>0.15)) return null; const hb=genBK(G,x); return hb!=null&&h<hb-GEN_BKC-0.5*lane?{x,h,s}:null; }))):[];
+    let dir=Math.abs(catX(ds)-x0)<=Math.abs(catX(ds)-x1);
+    for(const L of levels){ let good=toRuns(L); if(!good.length) continue;
+      if(part==='stern'){ const ib=good.filter(r=>mz(r)<zS-0.2&&good.length>1); if(ib.length){ inboard.push(...ib); good=good.filter(r=>!ib.includes(r)); } if(!good.length) continue; }
+      for(const run of (dir?good:good.slice().reverse().map(r=>r.slice().reverse()))) emit(run); dir=!dir; }
+    let stepOff=below.length>0;                                                                      // round the bilge keel's edge, once
+    for(const L of below){ const good=toRuns(L); if(!good.length) continue; swim=stepOff; stepOff=false;
+      for(const run of (dir?good:good.slice().reverse().map(r=>r.slice().reverse()))) emit(run); dir=!dir; } }
+  // straight lanes across the flat bottom at fixed stations, a lane apart
+  // the stern below its steep side: straight lanes across the hull at fixed stations a lane apart, from the bottom of the steep side
+  // (half a lane up it) round the section to the centreline (or the skeg), from the transom forward: shallow to deep
+  if(part==='stern'&&!G.cdKeel){ const lanesX=[];
+    for(let x=x0+lane/2; x<=x1-lane/4; x+=lane){ const S=cruiseSec(G,x); if(!(S.t>0)) continue; const he=hE(x), uE=clamp((S.aT-S.at(he))/S.t-0.5*lane/S.t,0,0.49);
+      const zIn=(K&&x>=K.x0-0.3&&x<=K.x1+0.3)?K.z+0.35:0.12, n=Math.max(2,Math.ceil((0.494-uE)*S.t/0.25)), L=[];
+      for(let i=0;i<=n;i++){ const u=uE+(0.494-uE)*i/n, g=catGirthPt(G,x,u); if(!g){ L.push(null); continue; } const r=catSurf(g.face,x,g.q,s,0.06), zo=Math.abs(r.p.z);
+        L.push(zo<zIn?null:{x,u,s,g,r,zo}); }
+      const runs=toRuns(L); if(runs.length) lanesX.push({x,runs}); }
+    for(const l of lanesX){ const ob=l.runs.filter(r=>!(mz(r)<zS-0.2&&l.runs.length>1)); for(const r of l.runs) if(!ob.includes(r)) inboard.push(r); emitLane(ob); } }
+  if(part!=='side'&&part!=='stern'){ const full=part==='botX', mid=B.mid, lanesX=[];
+    let st=[]; for(let x=x0+lane/2; x<=x1-lane/4; x+=lane) st.push(x);
+    if(full){ const fw=Math.abs(x0-mid)<=Math.abs(x1-mid); if(!fw) st.reverse(); }                         // from midships, working away
+    else { const l=last(), lx=l?l.x+G.L/2:x0; if(Math.abs(lx-x1)<Math.abs(lx-x0)) st.reverse(); }
+    if(full&&G.bk) for(const x of st){ const hb=genBK(G,x); if(hb==null) continue; const S=cruiseSec(G,x); if(!(S.t>0)) continue;   // under bilge keels:
+      const hs=hb-GEN_BKC; if(hs<=G.hk(x)+0.1) continue;                                                     // round the hull, keel to keel
+      const uB=clamp((S.aT-S.at(hs))/S.t,0,0.49), n=Math.max(2,Math.ceil((0.494-uB)*S.t/0.25)), L=[];
+      for(const sd of [s,-s]){ const seq=[]; for(let i=0;i<=n;i++){ const u=uB+(0.494-uB)*i/n, g=catGirthPt(G,x,u); if(!g){ seq.push(null); continue; }
+          const r=catSurf(g.face,x,g.q,sd,0.06); seq.push({x,u,s:sd,g,r,zo:Math.abs(r.p.z)}); }
+        L.push(...(sd===s?seq:seq.reverse())); }
+      const runs=toRuns(L); if(runs.length) lanesX.push({x,runs}); }
+    else for(const x of st){ const F=cruiseFlat(G,x); if(!F.flat) continue; const zE=F.z-0.15; if(zE<0.5) continue;
+      const zIn=full?-zE:((K&&x>=K.x0-0.3&&x<=K.x1+0.3)?K.z+0.35:0.12), n=Math.max(2,Math.ceil((zE-zIn)/0.25)), L=[];
+      for(let i=0;i<=n;i++){ const zo=zE-(zE-zIn)*i/n, z=s*zo; L.push({x,zo:Math.abs(z),s:Math.abs(z)<0.03?s:Math.sign(z),bot:true}); }
+      const runs=toRuns(L); if(runs.length) lanesX.push({x,runs}); }
+    if(full){ // the bottom zones: one lane bilge to bilge where it's clear; where gear breaks it, each part in turn
+      let flip=false; const parts={oo:[],oi:[],fi:[],fo:[]};
+      for(const l of lanesX){ if(l.runs.length===1){ const r=l.runs[0]; emit(flip?r.slice().reverse():r); flip=!flip; continue; }
+        for(const r of l.runs){ const zm=(r[0].zo*r[0].par.s+r[r.length-1].zo*r[r.length-1].par.s)/2; parts[zm>0?(zm>zS?'oo':'oi'):(-zm<zS?'fi':'fo')].push(r); } }
+      let rev=false; for(const k of ['oo','oi','fi','fo']) if(parts[k].length){ for(const r of (rev?parts[k].slice().reverse():parts[k])) emit(nearer(r)); rev=!rev; } }
+    else for(const l of lanesX) emitLane(l.runs); }
+  for(const r of inboard.reverse()) emit(nearer(r));                                                      // then in over the shaft, once
+  if(first) return {pts:[top,entry],nrm:[new V3(0,0,s),new V3(0,0,s)],lanes:0,transitN:2,par:[null,null],area:0};
+  return {pts,nrm,lanes:nL,transitN,par,area:cruiseLayerArea(sp)}; }
+// a model hull's flat-bottom zone with no flat bottom in it (a V-bottomed boat forward, say) isn't listed: its sides go down to the keel
+function genBotEmpty(k){ const G=HULL.G; if(!genHull(G)) return false; const B=genBounds(G); if(!B.empty){ B.empty={}; for(const z of CRUISE_HULL) if(/^C:B/.test(z[0])) B.empty[z[0]]=cruiseLayerArea(z[5])<1; } return !!B.empty[k]; }
 function catTrack(cfg,lane){ const G=HULL.G, s=cfg.side, ds=dsOf(cfg.ds), xd=catX(ds), {top,entry}=catTopEntry(ds), pts=[], nrm=[], par=[];
-  if(G.mono&&cfg.spec.part) return cruiseLayerTrack(cfg,lane,ds,top,entry);
+  if(G.mono&&cfg.spec.part) return (genHull(G)?genLayerTrack:cruiseLayerTrack)(cfg,lane,ds,top,entry);
   if(G.mono&&(cfg.sub==='niche'||!cfg.spec.gf)) return cfg.sub==='niche'?cruiseNicheTrack(cfg,lane,ds,top,entry):cruiseTrack(cfg,lane,ds,top,entry);   // (sea chests etc: their own patch lanes below)
   if(cfg.sub==='niche') return catNicheTrack(cfg,lane,ds,top,entry);
   const sp=cfg.spec, x0=Math.max(0.2,sp.x[0]*G.L), x1=Math.min(G.L-0.1,sp.x[1]*G.L), tot=catGirth(G,(x0+x1)/2)||catGirth(G,x0);
@@ -3839,6 +4042,15 @@ function catTrack(cfg,lane){ const G=HULL.G, s=cfg.side, ds=dsOf(cfg.ds), xd=cat
   r0.pts.forEach((p,i)=>{ pts.push(p); nrm.push(r0.nrm[i]); par.push(null); });
   const transitN=pts.length; let lanes=0;
   us.forEach((u,i)=>{ const [xa,xb]=sps[i]; if(xa===null||xb-xa<0.4) return; const a=dir?xa:xb, b=dir?xb:xa, n=Math.max(1,Math.ceil(Math.abs(b-a)/0.25));
+    if(lanes>0&&!G.mono){ const lp=par[par.length-1], u1=u(a); if(lp&&lp.u!=null&&u1!=null){
+        const at=(x,uu)=>{ let g=catGirthPt(G,x,uu); if(!g) return null; g=catAvoid(G,x,g)||g; return catSurf(g.face,x,g.q,s,0.03); }, f0=at(a,u1);
+        if(f0&&pts[pts.length-1].distanceTo(f0.p)>0.6){
+          // where a fitting (shaft, bracket, rudder) is beside this station, along the hull to the first station clear of it, across
+          // there and back, rather than through it
+          let xc=a; for(const b of (G._ko||(G._ko=catKeepOut(G)))) if(a>b.x0-0.9&&a<b.x1+0.9) xc=Math.max(xc,b.x1+0.9);
+          const add=(xa,ua,xb,ub)=>{ const tt=catGirth(G,(xa+xb)/2)||1, m=Math.max(1,Math.ceil(Math.hypot(xb-xa,(ub-ua)*tt)/0.25));
+            for(let k=1;k<m;k++){ const f=k/m, x=xa+(xb-xa)*f, uu=ua+(ub-ua)*f, r=at(x,uu); if(!r) continue; pts.push(r.p); nrm.push(r.n); par.push({x,u:uu}); } };
+          if(xc>a+1e-6){ add(lp.x,lp.u,xc,lp.u); add(xc,lp.u,xc,u1); add(xc,u1,a,u1); } else add(lp.x,lp.u,a,u1); } } }
     for(let k=0;k<=n;k++){ const x=a+(b-a)*k/n, uu=u(x); if(uu==null) continue; let g=catGirthPt(G,x,uu); if(!g) continue; g=catAvoid(G,x,g)||g;   // round the fittings
       const r=catSurf(g.face,x,g.q,s,G.mono?0.06:0.03); pts.push(r.p); nrm.push(r.n); par.push({face:g.face,q:g.q,x,u:uu}); }
     dir=!dir; lanes++; });
@@ -3908,7 +4120,7 @@ function catSecPt(G,s,x,sig){ // section parameter sig: 0 deck edge (outer) .. 0
   if(sig<=0.3){ const top=G.Dt?G.Dt(x):G.Dc, h=top-(top-C)*(sig/0.3); return {face:'out',q:h,p:G.pt('out',x,h,s)}; }
   if(sig<=0.7){ const v=(sig-0.3)/0.4; return {face:'bot',q:v,p:G.pt('bot',x,v,s)}; }
   const h=C+(G.hw-C)*((sig-0.7)/0.3); return {face:'in',q:h,p:G.pt('in',x,h,s)}; }
-function catPaint(zoneMode){ const G=HULL.G, T=draught; CAT_PAINT_SH.u.uCatZones.value=zoneMode?1:0; if(!(G&&G.mono)) $('czLegend').classList.remove('on'); CAT_PAINT_SH.u.uZMap.value=G&&G.mono?1:0; if(G&&G.mono){ cruiseZoneMap(); return; }   // (the cruise ship's paint and zones are all in the shader)
+function catPaint(zoneMode){ const G=HULL.G, T=draught; CAT_PAINT_SH.u.uCatZones.value=zoneMode?1:0; if(!(G&&G.mono)) $('czLegend').classList.remove('on'); CAT_PAINT_SH.u.uZMap.value=G&&G.mono?1:0; if(G&&G.catModel) return; if(G&&G.mono){ cruiseZoneMap(); return; }   // (the cruise ship's paint and zones are all in the shader)
   for(const m of catHulls){ const col=m.geometry.attributes.color, ud=m.userData.meta, c=new THREE.Color();
     for(let i=0;i<ud.length;i++){ const {h,face,x,q}=ud[i]; let z=null;
       if(zoneMode&&h<T){ const u=catUAt(G,x,face,q); if(u!=null) z=activeZones().find(Z=>Z[4]===m.userData.s&&!Z[5].niche&&x/G.L>=Z[5].x[0]&&x/G.L<=Z[5].x[1]&&catURanges(Z[5],G,x).some(([a,b])=>u>=a&&u<=b)); }
@@ -3919,17 +4131,19 @@ function catPaint(zoneMode){ const G=HULL.G, T=draught; CAT_PAINT_SH.u.uCatZones
 function catBuild(){ const G=HULL.G; if(catGroup){ scene.remove(catGroup); catGroup.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
   catGroup=new THREE.Group(); catGroup.userData.world=true; scene.add(catGroup); catHulls=[]; catWL=[];
   const hullMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.65,metalness:0.05,side:THREE.DoubleSide}); slimeify(hullMat,CAT_PAINT_SH);
-  { const U=CAT_PAINT_SH.u; if(G.mono){ U.uCAF.value=MP().afBlack?new THREE.Color(1,1,1):new THREE.Color(PAINT.af[0],PAINT.af[1],PAINT.af[2]); U.uCBoot.value=new THREE.Color(MP().afBlack?'#232221':'#e9edf0');   // the frigate's black texture as it is U.uCTop.value=U.uCBoot.value; U.uCYel.value=U.uCBoot.value; U.uZBand.value=2.0;
+  { const U=CAT_PAINT_SH.u; if(G.mono||G.catModel){ U.uCAF.value=MP().afBlack?new THREE.Color(1,1,1):new THREE.Color(PAINT.af[0],PAINT.af[1],PAINT.af[2]); U.uCBoot.value=new THREE.Color(MP().afBlack?'#232221':'#e9edf0'); if(MP().generic){ const pt=cruiseRaw().paint; U.uCAF.value=new THREE.Color(pt?pt.af:0xb4b9bd); U.uCBoot.value=new THREE.Color(pt?pt.boot:0xb4b9bd); }   // the 3D-file models: the measured surface takes the model's own underwater paint   // the frigate's black texture as it is U.uCTop.value=U.uCBoot.value; U.uCYel.value=U.uCBoot.value; U.uZBand.value=2.0;
       U.uAFTop.value=MP().paintTop; U.uTexMul.value=1; U.uCut.value=G.T+MP().paintTop; }                    // the tanker's antifouling, to a crisp line just above the model's own red
     else { U.uCAF.value=CAT_PAINT.af; U.uCBoot.value=CAT_PAINT.boot; U.uCTop.value=CAT_PAINT.top; U.uCYel.value=CAT_PAINT.yel; U.uZBand.value=0.4; U.uAFTop.value=0.36; U.uTexMul.value=0; U.uCut.value=1e4; } }
   CAT_PAINT_SH.mask=true; CAT_PAINT_SH.u.uPWL.value=G.T; CAT_PAINT_SH.u.uCatHL.value=G.L/2; CAT_PAINT_SH.u.uCDc.value=G.Dc; CAT_PAINT_SH.u.uCSh.value=G.Db-G.Dc;
   if(G.mono) cruiseBody(G,hullMat); else {
+  if(G.catModel) modelShip(G,hullMat);
   const NX=120, NS=96;
   for(const s of [1,-1]){ const pos=[], meta=[], idx=[];
-    const cuv=[]; for(let i=0;i<=NX;i++){ const x=G.L*i/NX; for(let j=0;j<=NS;j++){ const q=catSecPt(G,s,x,j/NS); cuv.push(i/NX,(s>0?0:0.5)+0.5*j/NS); pos.push(...CW(...q.p).toArray()); meta.push({h:q.p[1],face:q.face,x:q.p[0],q:q.q}); } }
+    const cuv=[]; for(let i=0;i<=NX;i++){ const x=G.L*i/NX; for(let j=0;j<=NS;j++){ const q=catSecPt(G,s,x,j/NS); cuv.push(i/NX,(s>0?0:0.5)+0.5*j/NS); pos.push(...(G.catModel?catSurf(q.face,q.p[0],q.q,s,0.03).p:CW(...q.p)).toArray()); meta.push({h:q.p[1],face:q.face,x:q.p[0],q:q.q}); } }
     for(let i=0;i<NX;i++) for(let j=0;j<NS;j++){ const a=i*(NS+1)+j, b=a+NS+1; idx.push(a,b,a+1,b,b+1,a+1); }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(new Array(pos.length).fill(1),3)); g.setAttribute('catUv',new THREE.Float32BufferAttribute(cuv,2));
     g.setIndex(idx); g.computeVertexNormals(); const m=new THREE.Mesh(g,hullMat); m.userData={s,meta}; catGroup.add(m); catHulls.push(m);
+    if(!G.catModel){   // the Ocean Tracker's own transom and stern fittings (a model has its own)
     // transom: painted like the hull (antifouling below the waterline band, topsides above)
     const cap=[CW(0,(G.hw+G.Dc)/2,s*G.c)]; for(let j=0;j<=NS;j++) cap.push(CW(...catSecPt(G,s,0,j/NS).p));
     const cp=[], ci=[]; cap.forEach(v=>cp.push(...v.toArray())); for(let j=1;j<cap.length-1;j++) ci.push(0,j,j+1); ci.push(0,cap.length-1,1);
@@ -3980,6 +4194,7 @@ function catBuild(){ const G=HULL.G; if(catGroup){ scene.remove(catGroup); catGr
       catGroup.add(new THREE.Mesh(lg,hullMat)); }
     // sacrificial anode bar on the hull bottom forward of the propeller
     { const xa=G.xp+1.7, an=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.03,0.09),M('#b9bcb8',{metalness:0.4})); an.position.copy(CW(xa,G.hk(xa)-0.016,zc+s*0.3)); catGroup.add(an); }
+    }
     // draught marks on the outer side near the stern (1M, 2, 1M4) and near the stem (1M, 2, 4, 1M6), as on the vessel: metric figures
     // 10 cm high every 20 cm with the bottom of each figure at its draught; the top mark repeats the metre (1M4, 1M6); white where they
     // fall on the blue topsides, black on the antifouling; the bow marks follow the rake of the stem and the turn of the hull side
@@ -3999,6 +4214,7 @@ function catBuild(){ const G=HULL.G; if(catGroup){ scene.remove(catGroup); catGr
       scale(()=>0.75,G.T+0.25);                                                             // stern
       scale(()=>G.stemX(d0+0.05)-0.8,G.T+0.45); }                                           // bow: stacked straight up, just aft of the stem
     const wl=new THREE.LineLoop(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xe8fbff,transparent:true,opacity:0.9})); wl.userData.s=s; catGroup.add(wl); catWL.push(wl); }
+  if(!G.catModel){   // the Ocean Tracker's cross-structure, decks and superstructure (a model has its own)
   // cross-structure (wet deck to main deck) and main deck
   const xCS=G.xEnd(G.hw)-0.02, wIn=G.c-G.b;                                          // the wet deck runs right forward to the bow
   { const x0=2.45*G.L/26, zi=x=>G.c-G.w(x,G.hw,-1)+0.03, sh=new THREE.Shape(), n=40;      // between the hulls' inner sides, from frame 1 (as the GA)
@@ -4092,7 +4308,7 @@ function catBuild(){ const G=HULL.G; if(catGroup){ scene.remove(catGroup); catGr
       const zz=zOf(ss), yaw=Math.atan((zOf(1,xN+0.5)-zOf(1,xN-0.5))/1.0); pl.position.copy(CW(xN,hN,ss*zz)); pl.rotation.y=ss>0?-yaw:Math.PI+yaw; pl.renderOrder=6; catGroup.add(pl); } };
   label(String(G.P.name||'').toUpperCase(),'700 120px Inter, Arial',3.4,0.32,X(21.3),D-0.55,(ss,x)=>G.c+G.w(x==null?X(21.3):x,D-0.55)+0.06,'#ffffff');
   if(/OCEAN TRACKER/i.test(G.P.name||'')) label('MANLYFASTFERRY.COM.AU','600 150px Inter, Arial',7.0,0.66,X(9.9),D+3.0,(ss,x)=>Math.min(W2/2,deckHalf(x==null?X(9.9):x)-0.4)+0.03,'#1e4fae');
-  }
+  } }
   // deployment points on deck (on the cruise ship, a platform just outboard of the hull side, as from a shell door)
   catDpGroup=new THREE.Group(); catDpGroup.visible=$('tDz').checked; catGroup.add(catDpGroup);
   for(const ds of CAT_DS){ const xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)), m=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.04,0.9),new THREE.MeshBasicMaterial({color:'#f2c230'}));
@@ -4129,8 +4345,8 @@ const TANKER_ORDER=SIM_ORDER.slice(), CAT_ORDER=CAT_ZONES.map(z=>z[0]);
 // which become keep-out areas for the robots. The plan treats it as one hull on the centreline seen from each side: each side's zones
 // run from its own waterline round to the keel, so the lane planning, robot routes, tethers and wetted surface work as on the catamaran.
 const CRUISE_RAWS={};
-function cruiseRaw(){ if(CRUISE_RAWS[MODEL_KEY]) return CRUISE_RAWS[MODEL_KEY]; const d=JSON.parse($(MP().data).textContent), u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
-  d.u8=u8; d.Wt=new Uint16Array(u8(d.W).buffer); let mx=0; for(const v of d.Wt) mx=Math.max(mx,v); d.B0=2*mx/1000; d.LOA0=(d.bbox[1]-d.bbox[0]); return CRUISE_RAWS[MODEL_KEY]=d; }
+function cruiseRaw(){ if(CRUISE_RAWS[MODEL_KEY]) return CRUISE_RAWS[MODEL_KEY]; const el=$(MP().data), d=JSON.parse(el?el.textContent:MODEL_TXT[MODEL_KEY]), u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+  d.u8=u8; d.Wt=new Uint16Array(u8(d.W).buffer); if(d.Wo){ d.Wot=new Uint16Array(u8(d.Wo).buffer); d.Wit=new Uint16Array(u8(d.Wi).buffer); } let mx=0; for(const v of d.Wt) mx=Math.max(mx,v); d.B0=2*mx/1000; d.LOA0=(d.bbox[1]-d.bbox[0]); return CRUISE_RAWS[MODEL_KEY]=d; }
 const CRUISE0={name:'Mitsui Ocean Sakura', imo:'9417098', loa:198.15, lbp:169.2, beam:25.6, draught:6.4};
 // HMAS Toowoomba (FFH 156), Anzac-class (MEKO 200 ANZ) frigate: 118 m overall, 14.8 m beam, 4.35 m draught at the keel (6.2 m at the
 // bottom of the bow sonar dome)
@@ -4150,9 +4366,39 @@ const MODELS={
     // starboard), echo sounder (10), MOAS (11), sonar dome (9), stabiliser fins (6), bilge keels (7) and hull anodes (15) along both sides
     plan:{chests:[['SC1',25.4,0.8],['SC2',36.7,-2.4],['SC3',36.7,2.4],['SC4',42.9,-4.1],['SC5',42.9,4.1],['SC6',57.3,-4.6],['SC7',57.3,4.6],['SC8',66.5,-2.5],['SC9',66.5,2.5],['SC10',83.8,-2.3]],
       log:[73.7,4.0], echo:[94.8,0], moas:102.1, dome:89.8, fins:52.5, bilge:[58.5,73.3], anodes:[14,24,34,44,54,64,74,84,94]},
-    afBlack:true, marksWhite:true, star:true}};   // from the photos: black underwater hull and boot-top, white marks, a white star at the stem
-let MODEL_KEY='cruise'; const MP=()=>MODELS[MODEL_KEY];    // ex Seabourn Sojourn (Odyssey class), Japanese flag from Sept 2026
-function cruiseGeo(P){ MODEL_KEY=P.model==='frigate'?'frigate':'cruise'; const M0=MP(), R=cruiseRaw(), sz=P.beam/R.B0, sy=P.draught/R.T0, NX=R.NX, NH=R.NH, DH=R.DH*sy, T=P.draught, Dc=R.Dc0*sy, tw=(i,j)=>R.Wt[j*NX+i]*sz/1000;
+    afBlack:true, marksWhite:true, star:true},   // from the photos: black underwater hull and boot-top, white marks, a white star at the stem
+  // vessels from 3D models without a named ship behind them: their data files load when one is first chosen. Each hull was measured off
+  // its model in the same way (horizontal slices, appendages left out as keep-out boxes); the waterline was set from the paint line where
+  // the model has one (the cargo-passenger ship), otherwise from the hull form and the propeller immersion
+  ropax:{url:"models/ropax.json",bytes:1817927,AP:-89.983,FP:88.407,prop:{x0:4.112,x1:5.962,z:4.581,h:3.347,R:2.183,hub:0.467,nb:4,th:2.0},rud:{x0:0.141,x1:6.454,z0:-0.258,z1:0.258,h0:0.7,h1:6.56},shaftZ:4.581,bilge:2.815,dpX:[0.72,0.3],marks:{aft:3.5,fwd:1.2},paintTop:0.8,letters:null,chests:[36,44],kind:"model",skeg:false,rudderCL:true,generic:true,label:"Ro-Pax ferry",what:"twin shafts and propellers, a single centreline rudder and a bulbous bow"},
+  deferry:{url:"models/deferry.json",bytes:2419185,AP:-37.892,FP:37.76,prop:{x0:4.487,x1:5.181,z:3.476,h:1.242,R:1.052,hub:0.225,nb:4,th:2.1},rud:{x0:2.334,x1:4.22,z0:3.283,z1:3.673,h0:0.147,h1:2.677},shaftZ:3.476,bilge:1.83,dpX:[0.72,0.3],marks:{aft:2.0,fwd:1.0},paintTop:0.5,letters:null,chests:[30,34],kind:"model",skeg:false,generic:true,label:"double-ended ferry",what:"twin propellers and rudders at each end (those at the bow end are keep-out areas for the robots)"},
+  cargo:{url:"models/cargo.json",bytes:2195961,AP:-51.708,FP:29.754,prop:{x0:4.208,x1:5.123,z:2.635,h:1.372,R:1.354,hub:0.325,nb:4,th:87.6},rud:{x0:0.666,x1:3.987,z0:-0.265,z1:0.285,h0:0.041,h1:3.225},shaftZ:2.635,bilge:1.496,dpX:[0.72,0.3],marks:{aft:2.0,fwd:0.8},paintTop:0.7,letters:null,chests:[14,18],kind:"model",skeg:false,rudderCL:true,generic:true,label:"general cargo ship",what:"twin shafts and propellers, a single centreline rudder and a bulbous bow"},
+  cargopax:{url:"models/cargopax.json",bytes:9332257,AP:-50.334,FP:46.417,prop:{x0:4.926,x1:6.942,z:0.0,h:1.834,R:2.096,hub:0.343,nb:6,th:6.5},rud:{x0:0.473,x1:4.633,z0:-0.175,z1:0.049,h0:0.0,h1:5.577},shaftZ:0.0,bilge:0.98,dpX:[0.72,0.3],marks:{aft:2.5,fwd:1.0},paintTop:0.3,letters:null,chests:[20,24],kind:"model",skeg:false,rudderCL:true,propCL:true,generic:true,label:"cargo-passenger ship",what:"a single centreline propeller (six blades) and rudder, and a bulbous bow"},
+  workboat:{url:"models/workboat.json",bytes:1016239,AP:-18.346,FP:11.477,prop:{x0:1.233,x1:1.689,z:1.112,h:-0.047,R:0.528,hub:0.129,nb:4,th:1.6},rud:{x0:0.571,x1:1.865,z0:-0.059,z1:0.066,h0:-0.924,h1:0.193},shaftZ:1.112,bilge:0.782,dpX:[0.42,0.14],marks:{aft:0.8,fwd:0.4},paintTop:0.3,letters:null,chests:[],kind:"model",skeg:false,rudderCL:true,generic:true,small:true,deck:[[-19.8,1.15],[-5.2,1.14],[-4.6,2.3],[12.1,2.32]],label:"patrol / survey workboat",what:"twin propellers below the hull and a single centreline rudder"},
+  crewboat:{url:"models/crewboat.json",bytes:1114920,AP:-17.568,FP:13.705,prop:{x0:1.436,x1:2.053,z:3.608,h:0.26,R:0.715,hub:0.175,nb:4,th:1.6},rud:{x0:0.302,x1:1.381,z0:3.509,z1:3.732,h0:-0.238,h1:1.209},shaftZ:3.608,bilge:0.3,dpX:[0.4,0.14],marks:{aft:0.8,fwd:0.4},paintTop:0.3,letters:null,chests:[],kind:"model",skeg:false,generic:true,small:true,deck:[[-18.4,1.55],[-15.0,1.55],[-14.6,1.41],[-4.6,1.41],[-4.2,1.55],[-1.6,1.55],[-1.0,2.45],[14.0,2.4]],label:"offshore support catamaran",cat:true,what:"two hulls, each with its propeller and rudder"},
+  qoak:{url:"models/qoak.json",bytes:1963513,AP:-64.829,FP:66.15,prop:{x0:7.845,x1:9.402,z:0.0,h:1.837,R:1.838,hub:0.394,nb:4,th:2.0},rud:{x0:3.389,x1:6.871,z0:-0.28,z1:0.28,h0:0.193,h1:4.643},shaftZ:0.0,bilge:3.058,dpX:[0.5,0.5],marks:{aft:2.0,fwd:1.0},paintTop:0.5,letters:null,chests:[30,34],kind:"model",skeg:false,rudderCL:true,propCL:true,generic:true,dpOne:true,noFlat:true,cdKeel:true,bk:[[-42.4,-0.358],[-39.75,-0.464],[-37.1,-0.566],[-34.45,-0.663],[-31.8,-0.755],[-29.15,-0.843],[-26.5,-0.926],[-23.85,-1.004],[-21.2,-1.078],[-18.55,-1.147],[-15.9,-1.211],[-13.25,-1.271],[-10.6,-1.326],[-7.95,-1.376],[-5.3,-1.422],[-2.65,-1.463],[0.0,-1.499],[2.65,-1.463],[5.3,-1.422],[7.95,-1.376],[10.6,-1.326],[13.25,-1.271],[15.9,-1.211],[18.55,-1.147],[21.2,-1.078],[23.85,-1.004],[26.5,-0.926],[29.15,-0.843],[31.8,-0.755],[34.45,-0.663],[37.1,-0.566],[39.75,-0.464],[42.4,-0.358]],label:"BC Ferries C-class ferry",what:"a keel along the whole bottom, deepening into a skeg at each end that leads to a propeller and rudder on the centreline (those at the No. 1 end are keep-out areas for the robots), and bilge keels each side, built to her starboard outboard profile"}};
+let MODEL_KEY='cruise'; const MP=()=>MODELS[MODEL_KEY];
+// each model's default particulars (the vessel window fills these in when its hull type is chosen)
+const MODEL_PRE={ropax:{name:"Ro-Pax ferry",imo:"",loa:185.1,lbp:178.4,beam:31.0,draught:6.8},deferry:{name:"Double-ended ferry",imo:"",loa:91.4,lbp:75.7,beam:20.1,draught:2.73},cargo:{name:"General cargo ship",imo:"",loa:85.5,lbp:81.5,beam:13.3,draught:6.0},cargopax:{name:"Cargo-passenger ship",imo:"",loa:105.1,lbp:96.8,beam:18.5,draught:5.58},workboat:{name:"Patrol workboat",imo:"",loa:31.8,lbp:29.8,beam:6.6,draught:1.59},crewboat:{name:"Offshore support catamaran",imo:"",loa:32.3,lbp:31.3,beam:10.5,draught:1.72},qoak:{name:"Queen of Oak Bay",imo:"7902283",loa:139.29,lbp:131.37,beam:26.9,draught:5.42}};
+const modelPre=k=>k==='frigate'?FRIG0:k==='cruise'?CRUISE0:MODEL_PRE[k];
+// a model's data file, fetched once
+const MODEL_TXT={};
+// a model's file, read as it arrives so its download can show progress (one download per model, however many ask for it)
+const MODEL_DL={};
+function loadModel(k,onProg){ const M=MODELS[k]; if(!M||!M.url||MODEL_TXT[k]||$(M.data)) return Promise.resolve();
+  const D=MODEL_DL[k]||(MODEL_DL[k]={got:0,total:0,cbs:new Set(),p:null}); if(onProg) D.cbs.add(onProg);
+  if(D.p) return D.p;
+  D.p=fetch(M.url).then(async r=>{ if(!r.ok) throw new Error('HTTP '+r.status);
+      const enc=r.headers.get('content-encoding'), cl=+r.headers.get('content-length')||0; D.total=(!enc||enc==='identity')?cl:(M.bytes||0);
+      if(!r.body||!r.body.getReader) return r.text();
+      const rd=r.body.getReader(), parts=[]; for(;;){ const {done,value}=await rd.read(); if(done) break; parts.push(value); D.got+=value.length; for(const f of D.cbs) f(D.got,D.total); }
+      const buf=new Uint8Array(D.got); let o=0; for(const q of parts){ buf.set(q,o); o+=q.length; } return new TextDecoder().decode(buf); })
+    .then(t=>{ MODEL_TXT[k]=t; delete MODEL_DL[k]; }, e=>{ delete MODEL_DL[k]; throw e; });
+  return D.p; }
+function mdlLoadShow(txt,frac){ const el=$('mdlLoad'); if(!el) return; el.hidden=false; $('mdlLoadTxt').textContent=txt; const b=$('mdlLoadBar'), pc=$('mdlLoadPct');
+  if(frac==null){ b.classList.add('busy'); b.style.width=''; pc.textContent=''; } else { const f=clamp(frac,0,1); b.classList.remove('busy'); b.style.width=(f*100).toFixed(1)+'%'; pc.textContent=Math.round(f*100)+'%'; } }
+function mdlLoadHide(){ const el=$('mdlLoad'); if(el) el.hidden=true; }    // ex Seabourn Sojourn (Odyssey class), Japanese flag from Sept 2026
+function cruiseGeo(P){ MODEL_KEY=MODELS[P.model]?P.model:'cruise'; const M0=MP(), R=cruiseRaw(), sz=P.beam/R.B0, sy=P.draught/R.T0, NX=R.NX, NH=R.NH, DH=R.DH*sy, T=P.draught, Dc=R.Dc0*sy, tw=(i,j)=>R.Wt[j*NX+i]*sz/1000;
   // lengthwise the model's overall length maps to the ship's. Given a length between perpendiculars, the part from the rudder stock (AP)
   // to the stem at the design waterline (FP) maps to that, and the overhangs at either end take the rest in the model's own proportion
   const xm0=R.bbox[0], xm1=R.bbox[1], AP=M0.AP, FP=M0.FP, LOA=P.loa, LBP=P.lbp>0&&P.lbp<P.loa*0.98?P.lbp:null;   // AP: rudder stock; FP: the stem (above the bulb) at the waterline
@@ -4177,25 +4423,69 @@ function cruiseGeo(P){ MODEL_KEY=P.model==='frigate'?'frigate':'cruise'; const M
     const a=S.pts[j][1]>S.pts[j-1][1]?clamp((h-S.pts[j-1][1])/(S.pts[j][1]-S.pts[j-1][1]),0,1):1; return clamp((S.cum[j-1]+(S.cum[j]-S.cum[j-1])*a)/S.tot,0,1); };
   const pt=(face,x,q,s)=>{ if(face==='bot'){ const u=1-2*q, b=botAt(x,Math.abs(u)); return [x,b[1],s*Math.sign(u)*b[0]]; }
     x=Math.min(x,xEnd(q)); return [x,q,s*(face==='out'?1:-1)*w(x,q)]; };
+  if(M0.cat) return modelCatGeo(P,R,M0,{L,toS,col,sy,sz,DH,NX,NH,Dc,T,fw,x0,LBP});
   const deckAt=M0.deck?(x=>{ const d=M0.deck, xm=d.map(q=>toS(q[0])), hh=i=>(d[i][1]+R.T0)*sy; if(x<=xm[0]) return hh(0);   // the deck edge along the hull
       for(let i=1;i<d.length;i++) if(x<=xm[i]){ const t=(x-xm[i-1])/Math.max(1e-6,xm[i]-xm[i-1]); return hh(i-1)+(hh(i)-hh(i-1))*t; } return hh(d.length-1); }):null;
   const pier=M0.pier&&P.deploy&&P.deploy!=='deck'?{s:P.deploy==='pierP'?-1:1, gap:M0.pier.gap, h:M0.pier.h, w:M0.pier.w}:null;   // alongside a pier, deploying from it
   const deckEdge=x=>w(x,Math.max(0.1,Math.min(deckAt?deckAt(x):Dc,Dc)-0.15));                    // the hull's side just under the deck: where the rail is
-  return {P,L,plat:0,c:0,b:R.B0*sz/2,Dc,Db:Dc,Dt:deckAt||(()=>Dc), de:deckEdge, noFlat:!!M0.noFlat, pier,T,lwl:xEnd(T),xT:0.5*L,hw:Dc,stemX:xEnd,hk,xEnd,hc,w:(x,h)=>w(x,Math.min(h,Dc)),bc:x=>w(x,hc(x)),pt,botFr,mono:true,
-    dpX:M0.dpX.map(f=>f*L), model:MODEL_KEY, keep:R.boxes.filter(b=>b[3]>0).map(b=>({x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z0:b[2]*sz,z1:b[3]*sz,h0:b[4]*sy,h1:b[5]*sy})), mesh:{fw,x0,sy,sz}, lbp:LBP,
+  return {P,L,plat:0,c:0,b:R.B0*sz/2,Dc,Db:Dc,Dt:deckAt||(()=>Dc), de:deckEdge, noFlat:!!M0.noFlat, dpOne:!!M0.dpOne, cdKeel:!!M0.cdKeel, pier,T,lwl:xEnd(T),xT:0.5*L,hw:Dc,stemX:xEnd,hk,xEnd,hc,w:(x,h)=>w(x,Math.min(h,Dc)),bc:x=>w(x,hc(x)),pt,botFr,mono:true,
+    dpX:M0.dpX.map(f=>f*L), model:MODEL_KEY, bk:M0.bk?(()=>{ const q=M0.bk.map(p=>[toS(p[0]),(p[1]+R.T0)*sy]).sort((a,b)=>a[0]-b[0]), X=q.map(p=>p[0]), H=q.map(p=>p[1]);
+      return {x0:X[0],x1:X[X.length-1],h:x=>{ if(x<=X[0]) return H[0]; for(let i=1;i<X.length;i++) if(x<=X[i]){ const t=(x-X[i-1])/Math.max(1e-6,X[i]-X[i-1]); return H[i-1]+(H[i]-H[i-1])*t; } return H[H.length-1]; }}; })():null,
+    keep:R.boxes.filter(b=>b[3]>0).map(b=>({x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z0:b[2]*sz,z1:b[3]*sz,h0:b[4]*sy,h1:b[5]*sy})), mesh:{fw,x0,sy,sz}, lbp:LBP,
     // the propellers (five blades, measured off the model) and the rudders behind them, on the shaft lines
     prop:{x0:toS(M0.prop.x0+R.xAft0),x1:toS(M0.prop.x1+R.xAft0),z:M0.prop.z*sz,h:M0.prop.h*sy,R:M0.prop.R*Math.min(sy,sz),hub:M0.prop.hub,nb:M0.prop.nb,th:M0.prop.th},
     rud:{x0:toS(M0.rud.x0+R.xAft0),x1:toS(M0.rud.x1+R.xAft0),z0:M0.rud.z0*sz,z1:M0.rud.z1*sz,h0:M0.rud.h0*sy,h1:M0.rud.h1*sy},
     // draught marks: forward just aft of the stem, midships halfway between the perpendiculars, stern 3.5 m forward of the rudder stock
     marks:{fwd:toS(FP)-(M0.bowZone!=null?M0.bowZone:M0.marks.fwd), dfwd:toS(FP)-M0.marks.fwd, mid:(toS(AP)+toS(FP))/2, aft:toS(AP)+M0.marks.aft, ap:toS(AP), fp:toS(FP)},   // fwd: where the bow zone starts; dfwd: the forward draught marks
     // the skeg: the centreline fin under the stern
-    skeg:(()=>{ const b=R.boxes.filter(b=>b[2]<0&&b[3]>0).sort((a,c)=>(c[1]-c[0])-(a[1]-a[0]))[0]; return b?{x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z:Math.max(-b[2],b[3])*sz,h0:b[4]*sy,h1:b[5]*sy}:null; })()}; }
+    skeg:M0.skeg===false?null:(()=>{ const b=R.boxes.filter(b=>b[2]<0&&b[3]>0).sort((a,c)=>(c[1]-c[0])-(a[1]-a[0]))[0]; return b?{x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z:Math.max(-b[2],b[3])*sz,h0:b[4]*sy,h1:b[5]*sy}:null; })()}; }
+// a catamaran from a 3D model: the same shape functions as the Ocean Tracker's, read off each demihull's measured widths, outboard
+// (side 1) and inboard (side -1) of its own centreline, up to the tunnel roof inboard and the deck edge outboard
+function modelCatGeo(P,R,M0,K){ const {L,toS,col,sy,sz,DH,NX,NH,Dc,T}=K, tw=(A,i,j)=>A[j*NX+i]*sz/1000;
+  const gw=(A,x,h)=>{ if(x<0||x>L||h<0) return 0; const fi=col(x), fj=Math.min(h/DH,NH-1.0001), i=Math.floor(fi), j=Math.floor(fj), a=fi-i, c2=fj-j;
+    return (tw(A,i,j)*(1-a)+tw(A,i+1,j)*a)*(1-c2)+(tw(A,i,j+1)*(1-a)+tw(A,i+1,j+1)*a)*c2; };
+  const hw=R.HW*sy, c=R.C*sz;
+  const kc=new Float32Array(NX); for(let i=0;i<NX;i++){ let j=0; while(j<NH&&tw(R.Wot,i,j)+tw(R.Wit,i,j)<0.05) j++; kc[i]=j>=NH?Dc:Math.max(0,(j-0.5)*DH); }   // keel line
+  const be=new Float32Array(NH); for(let j=0;j<NH;j++){ let i=NX-1; while(i>0&&tw(R.Wot,i,j)<0.05) i--; be[j]=Math.min(L,toS(R.xAft0+(i+1)*R.DX)); }  // bow end at each height
+  const hk=x=>{ const f=col(x), i=Math.floor(f), a=f-i; return kc[i]*(1-a)+kc[Math.min(NX-1,i+1)]*a; };
+  const xEnd=h=>{ const f=clamp(h/DH,0,NH-1.0001), j=Math.floor(f), a=f-j; return be[j]*(1-a)+be[j+1]*a; };
+  const hc=x=>{ const k=hk(x); return Math.max(k+0.05,Math.min(k+M0.bilge*sy,hw-0.3)); };
+  const w=(x,h,side)=>{ side=side||1; if(h<hk(x)||x>xEnd(h)) return 0; return gw(side>=0?R.Wot:R.Wit,x,Math.min(h,side>=0?Dc:hw)); };
+  const SCc=new Map(), secC=(x,sd)=>{ const key=Math.round(x*200)*2+(sd>0?1:0); let S=SCc.get(key); if(S) return S; const k=hk(x), C=hc(x), n=24, pts=[[0,k]], cum=[0];
+      for(let j=0;j<=n;j++){ const h=k+(C-k)*Math.pow(j/n,1.6); pts.push([w(x,h,sd),h]); }
+      for(let j=1;j<pts.length;j++) cum.push(cum[j-1]+Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1])); S={pts,cum,tot:cum[cum.length-1]}; if(SCc.size>200000) SCc.clear(); SCc.set(key,S); return S; };
+  const botAtC=(x,fr,sd)=>{ const S=secC(x,sd), t=fr*S.tot; let j=1; while(j<S.cum.length-1&&S.cum[j]<t) j++; const a=S.cum[j]>S.cum[j-1]?(t-S.cum[j-1])/(S.cum[j]-S.cum[j-1]):0;
+    return [S.pts[j-1][0]+(S.pts[j][0]-S.pts[j-1][0])*a, S.pts[j-1][1]+(S.pts[j][1]-S.pts[j-1][1])*a]; };
+  const pt=(face,x,q,s)=>{ if(face==='bot'){ const u=1-2*q, sd=u>=0?1:-1, b=botAtC(x,Math.abs(u),sd); x=Math.min(x,xEnd(b[1])); return [x,b[1],s*c+s*sd*b[0]]; }
+    x=Math.min(x,xEnd(q)); return [x,q,s*c+s*(face==='out'?1:-1)*w(x,q,face==='out'?1:-1)]; };
+  let bm=0; for(let i=0;i<R.Wot.length;i++) bm=Math.max(bm,R.Wot[i]);
+  const Pp=M0.prop, Rd=M0.rud, xA=R.xAft0;
+  const deckC=M0.deck?(x=>{ const d=M0.deck, xm=d.map(q=>toS(q[0])), hh=i=>(d[i][1]+R.T0)*sy; if(x<=xm[0]) return hh(0);   // the deck along the hull
+      for(let i=1;i<d.length;i++) if(x<=xm[i]){ const t=(x-xm[i-1])/Math.max(1e-6,xm[i]-xm[i-1]); return hh(i-1)+(hh(i)-hh(i-1))*t; } return hh(d.length-1); }):null;
+  return {P,L,plat:0,c,b:bm*sz/1000,Dc,Db:Dc,Dt:deckC||(()=>Dc),T,lwl:xEnd(T),xT:0.5*L,xKr:0.4*L,xK1:0.9*L,hF:0,hw,stemX:xEnd,hk,xEnd,hc,w,bc:(x,s)=>w(x,hc(x),s||1),pt,
+    xp:(toS(Pp.x0+xA)+toS(Pp.x1+xA))/2, hp:Pp.h*sy, rp:Pp.R*Math.min(sy,sz), xr:(toS(Rd.x0+xA)+toS(Rd.x1+xA))/2,     // each hull's propeller and rudder, measured
+    keepM:R.boxes.filter(b=>b[2]>0).map(b=>({x0:toS(b[0]+xA),x1:toS(b[1]+xA),z0:b[2]*sz-c,z1:b[3]*sz-c})),               // its gear, about the demihull's centreline
+    dpX:M0.dpX.map(f=>f*L), model:MODEL_KEY, catModel:true, mesh:{fw:K.fw,x0:K.x0,sy,sz}, lbp:K.LBP}; }
+// the model itself, drawn as it is, with the measured hull surfaces laid just over it
+function modelShip(G,hullMat){ const R=cruiseRaw(), M=G.mesh, m=R.mesh, u8=R.u8;
+  if(!R.base){ const ci=new Uint8Array(u8(m.ci).buffer), pal=m.pal.map(h=>new THREE.Color(h)), col=new Float32Array(ci.length*3);
+    ci.forEach((k,i)=>{ const c=pal[k]; col[3*i]=c.r; col[3*i+1]=c.g; col[3*i+2]=c.b; });
+    let tot=0; const runs=m.idxc.map(([b0,t])=>{ const a=new Uint16Array(u8(t).buffer); tot+=a.length; return [b0,a]; }), idx=new Uint32Array(tot); let o=0;
+    for(const [b0,a] of runs) for(let k=0;k<a.length;k++) idx[o++]=a[k]+b0;
+    R.base={pos:new Int16Array(u8(m.pos).buffer), q:m.q||100, col, idx, nrm:m.nrm?Float32Array.from(new Int8Array(u8(m.nrm).buffer),v=>v/127):null};      // the model's own normals, where it has them
+    R.mat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:!m.nrm,roughness:0.72,metalness:0.06,side:THREE.DoubleSide}); }
+  const B=R.base, Pf=new Float32Array(B.pos.length), q=B.q;
+  for(let i=0;i<B.pos.length;i+=3){ Pf[i]=M.fw(B.pos[i]/q)-M.x0-G.L/2; Pf[i+1]=B.pos[i+1]*M.sy/q+R.T0*M.sy; Pf[i+2]=B.pos[i+2]*M.sz/q; }
+  const g0=new THREE.BufferGeometry(); g0.setAttribute('position',new THREE.BufferAttribute(Pf,3)); g0.setAttribute('color',new THREE.BufferAttribute(B.col,3)); if(B.nrm) g0.setAttribute('normal',new THREE.BufferAttribute(B.nrm,3)); g0.setIndex(new THREE.BufferAttribute(B.idx,1));
+  catGroup.add(new THREE.Mesh(g0,R.mat));
+  hullMat.polygonOffset=true; hullMat.polygonOffsetFactor=0; hullMat.polygonOffsetUnits=-2;
+  hullMat.map=PAINT_TEX.hullMap; hullMat.bumpMap=PAINT_TEX.hullBump; hullMat.bumpScale=0.035; hullMat.needsUpdate=true; }
 // cruise ship hull zones, as on LUDRICK: each side forward (midships to the forward draught marks) and aft (stern draught marks to
 // midships), from the waterline down to the flat bottom; the flat bottom forward and aft of midships; forward of the forward draught
 // marks the bow zones and aft of the stern draught marks the stern zones, full depth to the centreline
 // the end of the flat bottom: going aft from midships, where the keel starts to rise (by the forward sea chests), kept clear of the skeg
 function cruiseFlatEndX(G){ const m=G.marks; let xr=null; for(let x=m.mid;x>0;x-=0.25){ if(G.hk(x)>0.15){ xr=x; break; } } return Math.max(xr==null?m.aft:xr, G.skeg?G.skeg.x1+0.4:0); }
-const CM=G=>{ if(G.marks.flat==null) G.marks.flat=cruiseFlatEndX(G); return G.marks; };
+const CM=G=>{ if(genHull(G)) return genBounds(G).marks; if(G.marks.flat==null) G.marks.flat=cruiseFlatEndX(G); return G.marks; };
 const CRUISE_HULL=[
   ['C:Sfwd','Starboard side, forward','Stbd fwd','DS1',1,{part:'side',xr:G=>[CM(G).mid,CM(G).fwd]},'#34b260',1],
   ['C:Pfwd','Port side, forward','Port fwd','DS3',-1,{part:'side',xr:G=>[CM(G).mid,CM(G).fwd]},'#e65048',1],
@@ -4229,7 +4519,9 @@ function cruiseFrAtZ(G,x,z){ let lo=0, hi=1; for(let i=0;i<22;i++){ const m=(lo+
 // a sea chest's girth range: 1.4 m across, centred on the shaft line
 function cruiseGBotZ(G,x){ const z=cruiseShaftZ(G); return cruiseGBot(G,x,cruiseFrAtZ(G,x,z-0.7),cruiseFrAtZ(G,x,z+0.7)); }
 for(const [k,name,short,ds,side,spec,col,pri] of CRUISE_HULL.concat(CRUISE_ZONES)) SIMZ[k]={name,short,ds,kind:'cat',side,sub:spec.niche?'niche':'girth',spec,col,pri};
-const cruiseZones=()=>CRUISE_HULL.filter(z=>!(HULL.G&&HULL.G.noFlat&&/^C:B(fwd|aft)$/.test(z[0]))).concat(CRUISE_ZONES.filter(z=>!(MP().rudderCL&&z[0]==='C:PRU')).map(z=>MP().rudderCL&&z[0]==='C:SRU'?[z[0],'Rudder, on the centreline (niche area)','Rudder'].concat(z.slice(3)):z)), CRUISE_ORDER=cruiseZones().map(z=>z[0]), activeZones=()=>HULL.G&&HULL.G.mono?cruiseZones():CAT_ZONES;
+for(const z of CRUISE_HULL) if(/^C:B(fwd|aft)$/.test(z[0])){ const flat=z[1], plain=flat.replace('Flat bottom','Bottom'), get=()=>HULL.G&&HULL.G.bk?plain:flat;
+  Object.defineProperty(z,1,{get,configurable:true}); Object.defineProperty(SIMZ[z[0]],'name',{get,configurable:true,enumerable:true}); }
+const cruiseZones=()=>CRUISE_HULL.filter(z=>!(HULL.G&&HULL.G.noFlat&&/^C:B(fwd|aft)$/.test(z[0]))&&!(/^C:B(fwd|aft)$/.test(z[0])&&genBotEmpty(z[0]))).concat(CRUISE_ZONES.filter(z=>!(MP().skeg===false&&/^C:SK[SP]$/.test(z[0]))&&!(MP().rudderCL&&z[0]==='C:PRU')&&!(MP().propCL&&z[0]==='C:PPR')).map(z=>MP().rudderCL&&z[0]==='C:SRU'?[z[0],'Rudder, on the centreline (niche area)','Rudder'].concat(z.slice(3)):MP().propCL&&z[0]==='C:SPR'?[z[0],'Propeller, on the centreline (niche area)','Propeller'].concat(z.slice(3)):z)), CRUISE_ORDER=cruiseZones().map(z=>z[0]), activeZones=()=>HULL.G&&HULL.G.mono?cruiseZones():CAT_ZONES;
 // the model and, for the cleaning plan, the measured hull as two half-surfaces (starboard and port) laid just over the model's hull:
 // they carry the zone colours, the biofilm and what's been cleaned, and show only when one of those is on
 function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
@@ -4237,8 +4529,8 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
     ci.forEach((k,i)=>{ const c=pal[k]; col[3*i]=c.r; col[3*i+1]=c.g; col[3*i+2]=c.b; });                        // each part in its own colour
     let tot=0; const runs=m.idxc.map(([b0,t])=>{ const a=new Uint16Array(u8(t).buffer); tot+=a.length; return [b0,a]; }), idx=new Uint32Array(tot); let o=0;
     for(const [b0,a] of runs) for(let k=0;k<a.length;k++) idx[o++]=a[k]+b0;                                          // indices stored as 16-bit runs
-    R.base={pos:new Int16Array(u8(m.pos).buffer), q:m.q||100, col, idx};
-    R.mat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:0.72,metalness:0.06,side:THREE.DoubleSide}); }
+    R.base={pos:new Int16Array(u8(m.pos).buffer), q:m.q||100, col, idx, nrm:m.nrm?Float32Array.from(new Int8Array(u8(m.nrm).buffer),v=>v/127):null};      // the model's own normals, where it has them
+    R.mat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:!m.nrm,roughness:0.72,metalness:0.06,side:THREE.DoubleSide}); }
   if(!R.base){ const m=R.mesh, u8=R.u8;
     R.base={pos:new Int16Array(u8(m.pos).buffer), uv:Float32Array.from(new Int16Array(u8(m.uv).buffer),v=>v/4096), nrm:Float32Array.from(new Int8Array(u8(m.nrm).buffer),v=>v/127),
       idx:m.i32?new Uint32Array(u8(m.idx).buffer):new Uint16Array(u8(m.idx).buffer)};
@@ -4253,7 +4545,7 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
     const sub=test=>{ const v=[]; for(let t=0;t<ix.length;t+=3){ const a=ix[t]*3, b=ix[t+1]*3, c=ix[t+2]*3; if(test(a)&&test(b)&&test(c)) v.push(pa[a],pa[a+1],pa[a+2],pa[b],pa[b+1],pa[b+2],pa[c],pa[c+1],pa[c+2]); }
       const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); return new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); };
     const Sk=G.skeg; if(Sk) G._sub.skeg=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=Math.abs(pa[i+2]); return x>Sk.x0-0.4&&x<Sk.x1+0.4&&z<Sk.z+0.35&&h<Sk.h1+0.3; });
-    for(const s of [1,-1]){ G._sub['prop'+s]=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>P.x0-0.4&&x<P.x1+0.4&&z>0&&Math.hypot(z-P.z,h-P.h)<P.R+0.3; });
+    for(const s of [1,-1]){ G._sub['prop'+s]=MP().propCL&&s<0?null:sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>P.x0-0.4&&x<P.x1+0.4&&(z>0||MP().propCL)&&Math.hypot(z-P.z,h-P.h)<P.R+0.3; });
       G._sub['rud'+s]=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>Rd.x0-0.3&&x<Rd.x1+0.3&&z>Rd.z0-0.3&&z<Rd.z1+0.3&&h>Rd.h0-0.3&&h<Rd.h1+0.3; }); } }
   hullMat.polygonOffset=true; hullMat.polygonOffsetFactor=0; hullMat.polygonOffsetUnits=-2;      // just over the model's hull; the track lines sit 6 cm off it
   hullMat.map=PAINT_TEX.hullMap; hullMat.bumpMap=PAINT_TEX.hullBump; hullMat.bumpScale=0.035; hullMat.roughness=0.78; hullMat.metalness=0; hullMat.needsUpdate=true;   // painted like the tanker
@@ -4263,18 +4555,23 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
     hullMat.map=cruiseBody.blackAF; hullMat.roughness=0.7; hullMat.needsUpdate=true; }                                   // the frigate: black below the boot-top
   const NX=180, NS=96, NJ=NS/2;
   for(const s of [1,-1]){ const pos=[], meta=[], idx=[], cuv=[], tuv=[], gone=[];
-    for(let i=0;i<=NX;i++){ const x=G.L*i/NX; for(let j=0;j<=NJ;j++){ const q=catSecPt(G,s,x,j/NS); cuv.push(i/NX,(s>0?0:0.5)+0.5*j/NS); gone.push(x-q.p[0]>0.25?1:0);
+    for(let i=0;i<=NX;i++){ const x=G.L*i/NX; for(let j=0;j<=NJ;j++){ const q=catSecPt(G,s,x,j/NS); cuv.push(i/NX,(s>0?0:0.5)+0.5*j/NS); gone.push(x-q.p[0]>0.25||(MP().generic&&((q.face==='out'&&Math.abs(q.p[2])<0.03)||x>G.xEnd(q.p[1])-1.0))?1:0);
       pos.push(...catSurf(q.face,q.p[0],q.q,s,0.02).p.toArray()); tuv.push(q.p[0]/TILE.hx,q.p[1]/TILE.hh); meta.push({h:q.p[1],face:q.face,x:q.p[0],q:q.q}); } }
     // no faces where a frame's point has been pulled back to the stem (above the bulbous bow there's no hull at that frame): they
     // would bridge from the bulb's top back to the stem over open water; and none on a frame past the end of the hull, whose
     // points all collapse to one place (at the tip of the bow): they'd fan up from the bulb in long slivers
     for(let i=0;i<=NX;i++){ let lo=1e9, hi=-1e9; for(let j=0;j<=NJ;j++){ const h=meta[i*(NJ+1)+j].h; lo=Math.min(lo,h); hi=Math.max(hi,h); } if(hi-lo<0.3) for(let j=0;j<=NJ;j++) gone[i*(NJ+1)+j]=1; }
-    for(let i=0;i<NX;i++) for(let j=0;j<NJ;j++){ const a=i*(NJ+1)+j, b=a+NJ+1; if(gone[a]||gone[b]||gone[a+1]||gone[b+1]) continue; idx.push(a,b,a+1,b,b+1,a+1); }
+    const GEN=MP().generic, dX=G.L/NX, kl=[]; for(let i=0;i<=NX;i++) kl.push(G.hk(G.L*i/NX));
+    const far=(a,b)=>Math.hypot(pos[3*a]-pos[3*b],pos[3*a+1]-pos[3*b+1],pos[3*a+2]-pos[3*b+2])>4*dX+0.5;
+    for(let i=0;i<NX;i++) for(let j=0;j<NJ;j++){ const a=i*(NJ+1)+j, b=a+NJ+1; if(gone[a]||gone[b]||gone[a+1]||gone[b+1]) continue;
+      if(GEN){ if(Math.abs(kl[i+1]-kl[i])>Math.max(1.0,2*dX)){ const top=Math.max(kl[i],kl[i+1])+0.2; if(meta[a].h<top||meta[b].h<top||meta[a+1].h<top||meta[b+1].h<top) continue; }   // a step in the keel (the end of a skeg or stern boss, a bulb's nose): no faces bridging it
+        if(far(a,b)||far(a+1,b+1)) continue; }
+      idx.push(a,b,a+1,b,b+1,a+1); }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(new Array(pos.length).fill(1),3)); g.setAttribute('catUv',new THREE.Float32BufferAttribute(cuv,2));g.setAttribute('uv',new THREE.Float32BufferAttribute(tuv,2));
     g.setIndex(idx); g.computeVertexNormals(); const mh=new THREE.Mesh(g,hullMat); mh.userData={s,meta,planner:true}; catGroup.add(mh); catHulls.push(mh); }
   const wl=new THREE.LineLoop(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xe8fbff,transparent:true,opacity:0.9})); wl.userData.s=1; catGroup.add(wl); catWL.push(wl);
   // the ship's name on both sides of the bow, in dark navy on the white topsides
-  { const pen=MP().letters, nm=pen||String(G.P.name||'').toUpperCase(); if(nm){ const cv=document.createElement('canvas'); cv.width=2048; cv.height=160; const c2=cv.getContext('2d');
+  { const pen=MP().letters, pre=MP().generic?modelPre(MODEL_KEY):null, nm=pen||(pre&&String(G.P.name||'').trim().toUpperCase()===pre.name.toUpperCase()?'':String(G.P.name||'').toUpperCase()); if(nm){ const cv=document.createElement('canvas'); cv.width=2048; cv.height=160; const c2=cv.getContext('2d');
       c2.font=pen?'800 124px Arial, Inter':'700 120px Inter, Arial'; c2.textAlign='center'; c2.textBaseline='middle';
       if(pen){ c2.fillStyle='#14171b'; c2.fillText(nm,1024+11,84+9); c2.fillStyle='#e2e4e6'; c2.fillText(nm,1024,84); } else { c2.fillStyle='#1d2b4f'; c2.fillText(nm,1024,84); } const tw2=Math.min(2040,c2.measureText(nm).width+40);
       const tex=new THREE.CanvasTexture(cv), wM=pen?4.0*tw2/160:tw2/2048*G.L*0.075, hM=pen?4.0:wM*160/tw2, xN=pen?0.76*G.L:0.84*G.L, hN=pen?G.T+3.3:G.Dc-0.7;   // pennant figures about 2.6 m tall, mid-height on the bow
@@ -4340,7 +4637,7 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
   // under the paint line the antifouling layer (the measured hull) is the hull surface: the model's own hull skin there is left out,
   // or wherever its flat facets stand a few centimetres proud of the layer they show through it in streaks. The rudders, propellers,
   // shafts, brackets and skeg stay, and so does the tip of the bow, which the layer doesn't reach
-  { const pa=g0.attributes.position.array, ix=g0.index.array, nv=pa.length/3, L2=G.L/2, top=G.T+MP().paintTop-0.06, skin=new Uint8Array(nv);
+  if(!MP().generic){ const pa=g0.attributes.position.array, ix=g0.index.array, nv=pa.length/3, L2=G.L/2, top=G.T+MP().paintTop-0.06, skin=new Uint8Array(nv);   // (the models from 3D files keep their whole hull)
     for(let v=0;v<nv;v++){ const x=pa[3*v]+L2, h=pa[3*v+1], z=Math.abs(pa[3*v+2]); if(h>top||x<0.2||x>G.L-1.5||cruiseBlocked(G,x,h,z,0.3)) continue;
       let d=Math.abs(z-G.w(x,h));
       if(d>0.3){ const hi0=Math.min(G.Dc,top); if(z<G.w(x,hi0)){ let lo=G.hk(x), hi=hi0; for(let i=0;i<20;i++){ const m=(lo+hi)/2; if(G.w(x,m)<z) lo=m; else hi=m; } d=Math.min(d,Math.abs(h-(lo+hi)/2)); } }
@@ -4361,6 +4658,7 @@ function cruiseNiche(G){
   const disc=tex(96,96,(c,w,h)=>{ c.fillStyle='#2f3338'; c.beginPath(); c.arc(w/2,h/2,w/2-4,0,7); c.fill(); c.strokeStyle='#8f969d'; c.lineWidth=6; c.stroke(); });
   const mat=t=>new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:0.6,metalness:0.2,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
   // a patch laid on the hull: along it from x0 to x1, across it either on the bottom (share of the arc from the keel) or up the side (heights)
+  const FS=MP().generic?clamp(G.L/150,0.3,1):1;                                         // the models' fittings in proportion to the vessel (full size from 150 m)
   const patch=(s,x0,x1,face,a0,a1,t,off)=>{ const nx=12, nj=6, pos=[], uv=[], idx=[];
     for(let i=0;i<=nx;i++){ const x=x0+(x1-x0)*i/nx; for(let j=0;j<=nj;j++){ const a=a0+(a1-a0)*j/nj, q=face==='bot'?(1-a)/2:a, r=catSurf(face,x,q,s,off||0.05);
       pos.push(r.p.x,r.p.y,r.p.z); uv.push((s>0||t.sameWay)?i/nx:1-i/nx, j/nj); } }   // lettering reads forward on both sides; fittings stay the same way round
@@ -4378,15 +4676,15 @@ function cruiseNiche(G){
     for(const s of [1,-1]) for(const xa of PL.anodes){ const h=C(xa)+0.6; patch(s,xa-0.6,xa+0.6,'out',h-0.25,h+0.25,anode); } }   // hull anodes (15), both sides
   for(const s of [1,-1]){
     for(const xm of MP().chests){ const xs=G.mesh.fw(cruiseRaw().xAft0+xm)-G.mesh.x0, z=cruiseShaftZ(G);              // sea chests (2.6 m grilles) on the shaft line
-      patch(s,xs-1.3,xs+1.3,'bot',cruiseFrAtZ(G,xs,z-0.7),cruiseFrAtZ(G,xs,z+0.7),grille); }
+      patch(s,xs-1.3*FS,xs+1.3*FS,'bot',cruiseFrAtZ(G,xs,z-0.7*FS),cruiseFrAtZ(G,xs,z+0.7*FS),grille); }
     if(MP().kind==='cruise'){ const xs=0.399*L; patch(s,xs-2.4,xs+2.4,'out',C(xs)+0.45,C(xs)+1.25,stab); }                                       // fin stabiliser, retracted: under the model's own stabiliser marking
-    if(!PL) for(const xa of [0.17,0.62]) patch(s,xa*L-0.6,xa*L+0.6,'out',G.T-2.9,G.T-2.3,anode);                         // ICCP anodes
+    if(!PL) for(const xa of [0.17,0.62]){ const hm=FS<1?(C(xa*L)+G.T)/2:G.T-2.6; patch(s,xa*L-0.6*FS,xa*L+0.6*FS,'out',hm-0.3*FS,hm+0.3*FS,anode); }   // sized to the vessel                         // ICCP anodes
   }
   const thr=tex(128,128,(c,w,h)=>{ c.fillStyle='#24282d'; c.beginPath(); c.arc(w/2,h/2,w/2-3,0,7); c.fill(); c.strokeStyle='#7d848b'; c.lineWidth=5; c.stroke();
     c.lineWidth=4; for(let k=-2;k<=2;k++){ c.beginPath(); c.moveTo(w/2+k*20,10); c.lineTo(w/2+k*20,h-10); c.stroke(); } c.beginPath(); c.moveTo(10,h/2); c.lineTo(w-10,h/2); c.stroke(); });
   if(MP().kind==='cruise'){ const R0=cruiseRaw(), M=G.mesh; for(const s of [1,-1]) for(const xm of [70.2,72.9]){ const xs=M.fw(xm)-M.x0, hT=(R0.T0-3.45)*M.sy;      // bow thruster tunnel mouths (grilles)
       patch(s,xs-0.55,xs+0.55,'out',hT-0.55,hT+0.55,thr,0.04); } }
-  if(!PL) for(const xt of [0.86,0.88]) patch(1,xt*L-0.25,xt*L+0.25,'bot',0.05,0.09,disc);                                  // echo sounder and log, near the keel forward
+  if(!PL) for(const xt of [0.86,0.88]) patch(1,xt*L-0.25*FS,xt*L+0.25*FS,'bot',0.05,0.05+0.04*FS,disc);                                  // echo sounder and log, near the keel forward
 }
 // ---- the cleaning-zones layer on the cruise ship, as on LUDRICK: zone colours on the hull (the zone map), the zone borders, a label
 // on each zone, the rudders and propellers as niche areas, the skeg with the stern zones, the legend, and the zone under the pointer
@@ -4396,7 +4694,13 @@ function cruiseZoneOfPt(x,h,s){ const G=HULL.G, m=CM(G), S=s>0?'S':'P'; if(x>=m.
   return bot?(x>=m.mid?'C:Bfwd':'C:Baft'):'C:'+S+(x>=m.mid?'fwd':'aft'); }
 function cruiseZoneInfo(key){ const G=HULL.G, m=CM(G), z=cruiseZones().find(q=>q[0]===key); if(!z) return null;
   const d=v=>`${(v-m.ap).toFixed(1)} m`, sd=z[4]>0?'starboard':'port', t=(G._tasks&&G._tasks[key])||[];
-  const base={Sfwd:1,Pfwd:1}[key.slice(2)]?`Midships (${d(m.mid)} from the aft perpendicular) to ${MP().bowZone!=null?'the start of the bow, its fine entry':'the forward draught marks'} (${d(m.fwd)}), waterline down to the flat bottom`
+  const gb=genHull(G)?({Sfwd:1,Pfwd:1}[key.slice(2)]?`Midships (${d(m.mid)} from the aft perpendicular) to the start of the bow (${d(m.fwd)}), ${G.cdKeel?'waterline down to the keel: lanes fore and aft at constant depth, the same depths as the other sides. Those above the bilge keel first, the last along its top; then the robot steps off the hull round the bilge keel’s edge and works those below it, the first along its underside, down to the keel':G.bk?'waterline down to the bilge keel: lanes fore and aft at constant depth, the same depths as the other sides, then one along the top of the bilge keel':'waterline down to the flat bottom (or the keel where there’s none): lanes fore and aft at constant depth, the same depths as the other sides, then one along the flat bottom’s edge'}`
+    :{Saft:1,Paft:1}[key.slice(2)]?`The start of the stern (${d(m.aft)} from the aft perpendicular) to midships (${d(m.mid)}), ${G.cdKeel?'waterline down to the keel: lanes fore and aft at constant depth, the same depths as the other sides. Those above the bilge keel first, the last along its top; then the robot steps off the hull round the bilge keel’s edge and works those below it, the first along its underside, down to the keel':G.bk?'waterline down to the bilge keel: lanes fore and aft at constant depth, the same depths as the other sides, then one along the top of the bilge keel':'waterline down to the flat bottom (or the keel where there’s none): lanes fore and aft at constant depth, the same depths as the other sides, then one along the flat bottom’s edge'}`
+    :key==='C:Bfwd'?`Midships (${d(m.mid)} from the aft perpendicular) to the start of the bow (${d(m.fwd)}): ${G.bk?'below the bilge keels: lanes round the hull at fixed stations, from below one bilge keel to below the other, from midships forward (each side of the skeg in turn where there is one)':'the flat bottom, in straight lanes across it, bilge to bilge, from midships forward'}`
+    :key==='C:Baft'?`The start of the stern (${d(m.aft)} from the aft perpendicular) to midships (${d(m.mid)}): ${G.bk?'below the bilge keels: lanes round the hull at fixed stations, from below one bilge keel to below the other, from midships aft (each side of the skeg in turn where there is one)':'the flat bottom, in straight lanes across it, bilge to bilge, from midships aft'}`
+    :key.startsWith('C:bow')?`Forward of ${d(m.fwd)} from the aft perpendicular, ${G.bk?'where the bilge keels end':'where the flat bottom ends and the bow’s fine entry starts'}: the ${sd} side to the stem, down to the keel, in lanes at constant depth working down${G.cdKeel?'':', then its half of any flat bottom there, bilge to centreline'}`
+    :key.startsWith('C:stern')?`Aft of ${d(m.aft)} from the aft perpendicular, ${G.bk?'where the bilge keels end and the hull rises to the stern':'where the flat bottom ends and the hull rises to the stern'}, taking in the shafts, propellers and rudders: the ${sd} side, full depth: ${G.cdKeel?'lanes at constant depth working down to the keel and the skeg':'its steep side in lanes at constant depth working down, then below that straight lanes across the hull at fixed stations, round to the centreline, from the transom forward'}. Pieces outboard of the shaft line first; the robot then moves in over the shaft once for the inboard pieces, so the tether can't wrap round a shaft or propeller`:null):null;
+  const base=gb?gb:{Sfwd:1,Pfwd:1}[key.slice(2)]?`Midships (${d(m.mid)} from the aft perpendicular) to ${MP().bowZone!=null?'the start of the bow, its fine entry':'the forward draught marks'} (${d(m.fwd)}), waterline down to the flat bottom`
     :{Saft:1,Paft:1}[key.slice(2)]?`Stern draught marks (${d(m.aft)} from the aft perpendicular) to midships (${d(m.mid)}), waterline down round the bilge to where the bottom flattens`
     :key==='C:Bfwd'?`Midships (${d(m.mid)} from the aft perpendicular) to the forward end of the flat bottom, bilge to bilge`
     :key==='C:Baft'?`The end of the flat bottom (${d(m.flat)} from the aft perpendicular, by the forward sea chests) to midships (${d(m.mid)}), bilge to bilge across the full beam`
@@ -4408,6 +4712,8 @@ function cruiseZoneInfo(key){ const G=HULL.G, m=CM(G), z=cruiseZones().find(q=>q
 function cruiseZoneShow(on){ const cru=!!(HULL.G&&HULL.G.mono); if(cruZG) cruZG.visible=on&&cru;
   if(cru){ cruiseLegend(); $('czLegend').classList.toggle('on',on); } else $('czLegend').classList.remove('on'); }
 function cruiseLegend(){ const el=$('czLegend'), G=HULL.G, m=CM(G), d=v=>(v-m.ap).toFixed(1); if(CZ_LEG_TANKER==null) CZ_LEG_TANKER=el.innerHTML;
+  if(genHull(G)){ el.innerHTML='<div class="cz-grid">'+cruiseZones().map(z=>`<span><i style="background:${z[6]}"></i>${z[2]}</span>`).join('')+'</div>'+
+    (G.cdKeel?`<p>Each side is worked on its own, from the deployment point at midships on that side, at constant depth all the way down to the keel: the sides split at midships, ${d(m.mid)} m from the aft perpendicular, and run the length of the bilge keels; the bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the keels end. On the sides the robot works the lanes above the bilge keel first, then steps off the hull round the keel’s edge and works those below it, so no lane crosses a bilge keel. The keel, the skegs and the bilge keels are niche areas; each propeller and rudder is a niche area zone of its own.</p>`:G.bk?`<p>The sides and bottom split at midships, ${d(m.mid)} m from the aft perpendicular, and run the length of the bilge keels: the bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the keels end. The sides are cleaned in lanes fore and aft at constant depth from the ${G.T.toFixed(2)} m waterline down to the top of the bilge keel, and the bottom in lanes round the hull at fixed stations, from below one bilge keel to below the other (each side of the skeg in turn); no lane crosses a bilge keel, and the keels themselves are niche areas. Bow and stern are cleaned like the sides, and below the stern’s steep side in straight lanes across the hull from the transom forward. Each propeller and rudder is a niche area zone of its own.</p>`:`<p>The sides and flat bottom split at midships, ${d(m.mid)} m from the aft perpendicular. The bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the flat bottom ends (held to between 12% and 25% of the hull's length at each end; the stern zones take in the shafts, propellers and rudders). Sides and bow are cleaned in lanes fore and aft at constant depth, a lane apart over the hull's surface, working down from the ${G.T.toFixed(2)} m waterline, and so is the stern's steep side; below that the stern is cleaned in straight lanes across the hull from the transom forward, and the flat bottom in straight lanes across it, bilge to bilge. Each propeller and rudder is a niche area zone of its own.</p>`); return; }
   el.innerHTML='<div class="cz-grid">'+cruiseZones().map(z=>`<span><i style="background:${z[6]}"></i>${z[2]}</span>`).join('')+'</div>'+
     `<p>The sides and flat bottom split at midships, ${d(m.mid)} m from the aft perpendicular. The bow zone starts at ${MP().bowZone!=null?'the bow\'s fine entry':'the forward draught marks'} (${d(m.fwd)} m). The flat bottom ends at ${d(m.flat)} m, by the forward sea chests, where the bottom starts to rise to the stern. The aft sides run back to the stern draught marks (${d(m.aft)} m), down round the bilge to where the bottom flattens; the stern zones are everything aft of the stern draught marks, the run of the bottom forward of them to the end of the flat, and the skeg, each face of which is cleaned as one continuous track of its own. The sides run from the ${G.T.toFixed(2)} m design waterline down to the flat bottom, where the hull's section flattens out. Sea chest gratings, bow thruster tunnels and stabiliser fin boxes are cleaned as tasks in the zone around them; the skeg is part of the stern zones, each face with its own side.</p>`; }
 function cruisePickZone(cx,cy){ const G=HULL.G; if(!(G&&G.mono&&cruZG&&cruZG.visible)) return null;
@@ -4460,12 +4766,20 @@ function cruiseZoneFeature(G){ const grp=new THREE.Group(), labels=[], picks=[],
   for(const s of [1,-1]){ const S=s>0?'S':'P';
     for(const [k,x] of [['fwd',(m.mid+m.fwd)/2],['aft',(m.aft+m.mid)/2]]){ const q=onSide(x,T-2,s,0.8); lab('C:'+S+k,q.p,q.n,0.05); }
     { const q=onSide(m.fwd+(G.L-m.fwd)*0.3,T-1.2,s,1.2); lab('C:bow'+S,q.p,q.n,0.05); }
-    { const x=(m.aft+m.flat)/2, z=6; let lo=G.hk(x), hi=Math.min(T,G.Dc); for(let i=0;i<22;i++){ const mm=(lo+hi)/2; if(G.w(x,mm)<z) lo=mm; else hi=mm; } lab('C:stern'+S,CW(x,(lo+hi)/2-0.9,s*z),new V3(0,-1,0),0.05); }
+    { const x=(m.aft+m.flat)/2, z=Math.min(6,G.b*0.8); let lo=G.hk(x), hi=Math.min(T,G.Dc); for(let i=0;i<22;i++){ const mm=(lo+hi)/2; if(G.w(x,mm)<z) lo=mm; else hi=mm; } lab('C:stern'+S,CW(x,(lo+hi)/2-0.9,s*z),new V3(0,-1,0),0.05); }
     if(G.skeg){ const K=G.skeg; lab(s>0?'C:SKS':'C:SKP',CW(K.x0+(K.x1-K.x0)*0.3,K.h0+1.2,s*(K.z+1.3)),new V3(0,0,s),-0.2); }
     const Rd=G.rud, Pp=G.prop; lab('C:'+S+'RU',CW((Rd.x0+Rd.x1)/2,Rd.h0+1.2,s*(Rd.z1+1.6)),new V3(0,0,s),-0.2); lab('C:'+S+'PR',CW((Pp.x0+Pp.x1)/2,Math.max(0.3,Pp.h-Pp.R-0.5),s*(Pp.z+1.4)),new V3(0,0,s),-0.2); }
   for(const [k,x] of [['C:Bfwd',m.mid+(m.fwd-m.mid)*0.3],['C:Baft',(m.flat+m.mid)/2]]) lab(k,CW(x,G.hk(x)-1.0,0),new V3(0,-1,0),0.05);
   grp.visible=$('tCz').checked; cruiseZoneShow($('tCz').checked); }
-function applyCruise(P){ applyCat(Object.assign({},P,{cruise:true})); }
+function applyCruise(P){ const k=MODELS[P.model]?P.model:'cruise', M=MODELS[k];
+  if(M.url&&!MODEL_TXT[k]&&!$(M.data)){ const t=$$('.stage-title p'), was=t.textContent, note=$('mdlLoad');
+    const nm=M.label||'vessel', msg=`Loading the ${nm} model`; mdlLoadShow(msg,null); document.body.style.cursor='progress';
+    loadModel(k,(got,tot)=>{ if(tot>0) mdlLoadShow(msg,Math.min(0.99,got/tot)); else mdlLoadShow(`${msg} (${(got/1e6).toFixed(1)} MB)`,null); })
+      .then(()=>{ mdlLoadShow(`Building the ${nm}’s hull`,1);                          // let the full bar show before the (blocking) build
+        requestAnimationFrame(()=>setTimeout(()=>{ try{ applyCruise(P); } finally { mdlLoadHide(); document.body.style.cursor=''; } },40)); })
+      .catch(e=>{ document.body.style.cursor=''; mdlLoadShow(`The ${nm} model didn't load (${e.message}). Try again.`,0); setTimeout(mdlLoadHide,6000); t.textContent=was; });
+    return; }
+  applyCat(Object.assign({},P,{cruise:true})); }
 let TANKER_ZONE_HTML=null, CAT_SAVED=null;
 function setZoneList(){ const box=$('simZones'); if(!TANKER_ZONE_HTML) TANKER_ZONE_HTML=box.innerHTML;
   box.innerHTML=HULL.cat?activeZones().map(z=>`<label><input type="checkbox" value="${z[0]}"><i data-z="${z[0]}"></i>${z[2]} (DP${z[3].slice(2)}${z[5].alt?', '+z[5].alt.slice(2):''})</label>`).join(''):TANKER_ZONE_HTML;
@@ -4480,19 +4794,107 @@ function applyCat(P){
   $('sbDepth').value=Math.ceil(P.draught+(P.cruise?10:4));                         // a sensible starting depth
   SIM.playing=false; document.querySelectorAll('#simZones input').forEach(c=>c.checked=false); setRuns([]);
   if(!HULL.cat){ CAT_SAVED=SHIP_GROUP.children.map(o=>[o,o.visible]); }
-  HULL.cat=true; HULL.P=P; HULL.G=P.cruise?cruiseGeo(P):catGeo(P); CAT_DS=catDPs(HULL.G); SIM_ORDER=P.cruise?cruiseZones().map(z=>z[0]):CAT_ORDER;
+  HULL.cat=true; HULL.P=P; HULL.G=P.cruise?cruiseGeo(P):catGeo(P); CAT_DS=catDPs(HULL.G); SIM_ORDER=P.cruise&&HULL.G.mono?cruiseZones().map(z=>z[0]):CAT_ORDER;
   for(const [o] of CAT_SAVED) o.visible=(o===water); crewGroup.visible=false; berthGroup.visible=false; select(null);
   VS.sx=VS.sy=VS.sz=1; SHIP_GROUP.scale.set(1,1,1); SHIP_GROUP.position.set(0,0,0); SHIP_GROUP.updateMatrixWorld(true);
   Object.assign(VESSEL,{name:P.name,imo:P.imo||'',loa:P.loa,beam:P.beam,draught:P.draught,berth:'',side:0,standard:false,type:P.cruise?'cruise':'cat'});
   WSA=catWSA(HULL.G);
-  const dd=P.cruise?0.5:0.25, tl=Math.round((P.draught-dd)*100)/100, td=P.draught, tm=Math.round((P.draught+dd)*100)/100;
+  const dd=P.cruise&&P.draught>=3?0.5:0.25, tl=Math.round((P.draught-dd)*100)/100, td=P.draught, tm=Math.round((P.draught+dd)*100)/100;
   dr.min=tl; dr.max=tm; dr.step=0.01; const tk=$('draughtTicks').querySelectorAll('button');
   tk[0].dataset.d=tl; tk[0].innerHTML=`Light<br>${tl.toFixed(2)}`; tk[1].dataset.d=td; tk[1].innerHTML=`Design<br>${td.toFixed(2)}`; tk[2].dataset.d=tm; tk[2].innerHTML=`Loaded<br>${tm.toFixed(2)}`;
-  catBuild(); setZoneList(); zonesChanged(false); setDraught(td); updateIntro(); catView('quarter',true); }
+  catBuild(); setZoneList(); zonesChanged(false); setDraught(td); updateIntro(); catView('quarter',true); vesselMarkers(); }
 function exitCat(){ if(!HULL.cat) return; $('sbDepth').value=16; SIM.playing=false; document.querySelectorAll('#simZones input').forEach(c=>c.checked=false); setRuns([]);
   HULL.cat=false; SIM_ORDER=TANKER_ORDER; if(catGroup){ scene.remove(catGroup); catGroup=null; }
   for(const [o,v] of CAT_SAVED) o.visible=v; berthGroup.visible=true; crewGroup.visible=$('tDz').checked; dr.step=0.1; VESSEL.type='mono'; setZoneList();
-  if(CZ_LEG_TANKER!=null) $('czLegend').innerHTML=CZ_LEG_TANKER; $('czLegend').classList.toggle('on',$('tCz').checked); cruZG=null; }
+  if(CZ_LEG_TANKER!=null) $('czLegend').innerHTML=CZ_LEG_TANKER; $('czLegend').classList.toggle('on',$('tCz').checked); cruZG=null; tankerMarkers(); }
+// ---- markers on the vessel in view: its own fittings, placed from what the planner measured on it (the tanker's 27 stay with the tanker)
+let TANK_FEATS=null, TANK_SPRITES=null;
+function vesselFeatures(G){
+  const F=[], L=G.L, T=G.T, mono=!!G.mono, M0=(mono||G.catModel)?MP():{}, gen=!!M0.generic, FS=gen?clamp(L/150,0.3,1):1, f1=v=>(+v).toFixed(1);
+  const dist=k=>clamp(L*k,5,40), PL=mono?M0.plan:null, m=mono?CM(G):null, both=fn=>[1,-1].map(fn);
+  const fromAft=x=>m&&m.ap!=null?`${f1(x-m.ap)} m forward of the aft perpendicular`:`${f1(x)} m forward of the stern`;
+  const W=(x,h,z,n,off,s)=>({w:CW(x,h,z).toArray(),n,off,side:s});
+  const S=(face,x,q,s,off)=>{ const r=catSurf(face,x,q,s,0); return {w:r.p.toArray(),n:r.n.toArray(),off,side:s}; };
+  const add=f=>{ f.own=true; f.watch=f.watch||[]; F.push(f); };
+  const botH=(x,z)=>{ let lo=G.hk(x), hi=Math.min(T,G.Dc||T); for(let i=0;i<22;i++){ const mm=(lo+hi)/2; if(G.w(x,mm)<z) lo=mm; else hi=mm; } return (lo+hi)/2; };
+  const onBot=(x,z,off)=>{ const s=z>=0?1:-1, az=Math.max(0.001,Math.abs(z)); return (G.bc&&az+0.5>=G.bc(x)-0.2)?S('out',x,botH(x,az),s,off):S('bot',x,(1-cruiseFrAtZ(G,x,az))/2,s,off); };
+  const drawn=gen?' Placed where the planner draws it on this model, not read from the 3D file: check the vessel\'s docking plan.':'';
+  if(mono&&G.prop){ const P=G.prop, cl=!!M0.propCL||Math.abs(P.z)<0.3, xc=(P.x0+P.x1)/2;
+    add({id:'v-prop',cat:'steer',name:cl?'Propeller':'Propellers',niche:true,short:cl?'Stern, centreline':'Stern, port and starboard',sideTxt:cl?'Centreline':'Port and starboard',hRef:P.h,
+      pos:both(s=>W(xc,P.h,cl?0:s*P.z,[0,0.15,s],P.R+0.8,s)),dist:dist(0.09),
+      where:`${fromAft(xc)}, hub centre ${f1(P.h)} m above the keel`+(cl?', on the centreline.':`, ${f1(P.z)} m out from the centreline each side.`),
+      what:`About ${f1(2*P.R)} m across on this model, measured from the model itself. Propellers are usually bare bronze, so they foul quickly when the vessel sits idle.`,
+      watch:['Shaft and main engine locked out before anyone works near it.','Clean both faces of every blade, the blade roots and the hub.']}); }
+  if(mono&&G.rud){ const R=G.rud, cl=!!M0.rudderCL, xc=(R.x0+R.x1)/2, hc=(R.h0+R.h1)/2, zc=cl?0:(R.z0+R.z1)/2, ht=Math.max(0.3,(R.z1-R.z0)/2);
+    add({id:'v-rud',cat:'steer',name:cl?'Rudder':'Rudders',niche:true,short:cl?'Stern, centreline':'Stern, port and starboard',sideTxt:cl?'Centreline':'Port and starboard',hRef:hc,
+      pos:both(s=>W(xc,hc,s*zc,[0,0,s],ht+1.0,s)),dist:dist(0.1),
+      where:`${fromAft(xc)}, from ${f1(R.h0)} m to ${f1(R.h1)} m above the keel`+(cl?', on the centreline.':`, ${f1(zc)} m out from the centreline each side.`),
+      what:`A chord of about ${f1(R.x1-R.x0)} m on this model. The leading edge and the faces in the propeller wash lose their coating fastest.`,
+      watch:['Steering gear locked out before work on or near it.','Check the bottom plate, the drain plugs and any rudder anodes.']}); }
+  if(mono&&G.skeg&&M0.skeg!==false){ const K=G.skeg, xc=(K.x0+K.x1)/2, hc=K.h1/2;
+    add({id:'v-skeg',cat:'form',name:'Skeg',niche:true,short:'Aft, centreline',sideTxt:'Centreline',hRef:hc,pos:both(s=>W(xc,hc,0,[0,0,s],(K.z||0.3)+1.0,s)),dist:dist(0.12),
+      where:`On the centreline under the stern, from ${fromAft(K.x0)} for ${f1(K.x1-K.x0)} m, up to ${f1(K.h1)} m above the keel.`,
+      what:'A narrow fin with two faces, each cleaned as a track of its own. Its foot and trailing edge are easy to miss.'}); }
+  if(mono&&G.bk){ const xb=(G.bk.x0+G.bk.x1)/2, hb=G.bk.h(xb);
+    add({id:'v-bk',cat:'form',name:'Bilge keels',niche:true,short:'Turn of the bilge, midbody',sideTxt:'Port and starboard',hRef:hb,pos:both(s=>S('out',xb,hb,s,1.0)),dist:dist(0.14),
+      where:`From ${fromAft(G.bk.x0)} to ${fromAft(G.bk.x1)}, ${f1(hb)} m above the keel amidships, rising to ${f1(G.bk.h(G.bk.x0))} m at the ends.`,
+      what:'A plate square to the shell along each side. The robots clean the side down to its top and the bottom up to its root; the keels themselves are a niche area: both faces and the edge, along their full length.'}); }
+  if(mono&&gen&&M0.skeg===false){ const sk=(G.keep||[]).filter(b=>b.z0<0&&b.z1>0&&b.x1-b.x0>0.15*L).sort((a,b)=>a.x0-b.x0);
+    if(sk.length){ const K=sk[0], xc=(K.x0+K.x1)/2, hc=K.h1/2, kl=sk.length===1&&K.x1-K.x0>0.6*L;
+      add({id:'v-skegs',cat:'form',name:kl?'Keel and skegs':sk.length>1?'Skegs':'Skeg',niche:true,short:sk.length>1?'Each end, centreline':'Centreline',sideTxt:'Centreline',hRef:hc,pos:both(s=>W(xc,hc,0,[0,0,s],K.z1+1.0,s)),dist:dist(0.12),
+        where:kl?`Along the whole bottom on the centreline, ${fromAft(K.x0)} to ${fromAft(K.x1)}: a rounded keel amidships, deepening at each end into a skeg up to ${f1(K.h1)} m high that leads onto the propeller.`:sk.map(b=>`from ${fromAft(b.x0)} to ${fromAft(b.x1)}`).join(', and ')+`, up to ${f1(K.h1)} m above the keel, on the centreline.`,
+        what:kl?'The robots clean each side down to it; the keel and skegs themselves are a niche area: both faces, the foot and the leading edges.':'A deep fin under the hull that carries the shaft to the propeller. The robots clean the bottom up to each face of it; the skeg itself is a niche area: both faces, its foot and its leading edge.'}); } }
+  if(mono){ const A=[]; let txt='';
+    if(PL&&PL.chests){ for(const [ref,x,z] of PL.chests) A.push(onBot(x,z,1.0)); txt=`${PL.chests.length} chests, SC1 to SC${PL.chests.length}, from ${fromAft(Math.min(...PL.chests.map(c=>c[1])))} to ${fromAft(Math.max(...PL.chests.map(c=>c[1])))}.`; }
+    else if(M0.chests&&M0.chests.length&&G.mesh){ const z=cruiseShaftZ(G), xs=M0.chests.map(xm=>G.mesh.fw(cruiseRaw().xAft0+xm)-G.mesh.x0);
+      for(const x of xs) for(const s of [1,-1]) A.push(S('bot',x,(1-cruiseFrAtZ(G,x,Math.max(0.001,z)))/2,s,1.0));
+      txt=`On the bottom, ${xs.length} each side on the shaft line, ${xs.map(x=>f1(x-(m.ap||0))).join(' and ')} m forward of the aft perpendicular.`; }
+    if(A.length) add({id:'v-chest',cat:'open',name:'Sea chest gratings',niche:true,short:'Bottom',sideTxt:'Port and starboard',hRef:A[0].w[1],pos:A,dist:dist(0.1),
+      where:txt+(PL?'':drawn),what:'Grilles over the seawater intakes. Growth inside the chest and on the bars cuts the cooling water supply.',
+      watch:['Confirm the valves are shut or the pumps stopped before working close: suction can be strong.']}); }
+  if(mono){ const A=[]; let xs;
+    if(PL&&PL.anodes){ xs=PL.anodes; for(const xa of xs) for(const s of [1,-1]) A.push(S('out',xa,G.hc(xa)+0.6,s,0.9)); }
+    else { xs=[0.17,0.62].map(a=>a*L); for(const x of xs){ const h=FS<1?(G.hc(x)+T)/2:T-2.6; for(const s of [1,-1]) A.push(S('out',x,h,s,0.9)); } }
+    add({id:'v-anode',cat:'cp',name:'Hull anodes',niche:true,short:'Sides, below the waterline',sideTxt:'Port and starboard',hRef:A[0].w[1],pos:A,dist:dist(0.1),
+      where:`${xs.length} each side, ${xs.map(x=>f1(x-(m.ap||0))).join(', ')} m forward of the aft perpendicular.`+(PL?'':drawn),
+      what:'Corrosion protection. Clean round them but never coat or scrub the anode face itself.',watch:['Note any that are wasted or missing.']}); }
+  if(PL){ const one=(id,nm,cat,x,z,txt)=>{ const a=onBot(x,z,1.0); add({id,cat,name:nm,niche:true,short:'Bottom',sideTxt:z>0.05?'Starboard':z<-0.05?'Port':'Centreline',hRef:a.w[1],pos:[a],dist:dist(0.08),where:`${fromAft(x)}.`,what:txt}); };
+    if(PL.echo) one('v-echo','Echo sounder','sense',PL.echo[0],PL.echo[1],'A flush transducer face. Clean it by hand: no brushes or scrapers on the face.');
+    if(PL.log) one('v-log','Log probe','sense',PL.log[0],PL.log[1],'The speed log probe, retracted for the job. Its face is cleaned by hand only.');
+    if(PL.dome!=null) one('v-dome','Sonar dome','sense',PL.dome,0,'Do not clean the dome window without the ship\'s sonar staff present.');
+    if(PL.moas!=null) one('v-moas','MOAS body and housing','sense',PL.moas,0,'A hull-mounted sensor body and its housing on the bottom.');
+    if(PL.fins!=null) add({id:'v-fin',cat:'form',name:'Stabiliser fins',niche:true,short:'Sides, at the bilge',sideTxt:'Port and starboard',hRef:G.hc(PL.fins)+0.4,pos:both(s=>S('out',PL.fins,G.hc(PL.fins)+0.4,s,1.2)),dist:dist(0.1),where:`${fromAft(PL.fins)}.`,what:'Both faces, the leading edge and the root of each fin.'});
+    if(PL.bilge){ const xb=(PL.bilge[0]+PL.bilge[1])/2; add({id:'v-bk',cat:'form',name:'Bilge keels',niche:true,short:'Turn of the bilge',sideTxt:'Port and starboard',hRef:G.hc(xb)+0.3,pos:both(s=>S('out',xb,G.hc(xb)+0.3,s,1.0)),dist:dist(0.14),where:`From ${fromAft(PL.bilge[0])} to ${fromAft(PL.bilge[1])}.`,what:'Both faces and the edge, along their full length.'}); } }
+  else if(mono){ const x=0.87*L, a=S('bot',x,0.465,1,0.9);
+    add({id:'v-echo',cat:'sense',name:'Echo sounder and log',niche:true,short:'Forward bottom, starboard',sideTxt:'Starboard',hRef:a.w[1],pos:[a],dist:dist(0.08),
+      where:`Near the keel forward, ${fromAft(x)}.`+drawn,what:'Flush transducer faces. Clean them by hand: no brushes or scrapers on the faces.'}); }
+  if(mono&&M0.kind==='cruise'&&G.mesh){ const R0=cruiseRaw(), MM=G.mesh, hT=(R0.T0-3.45)*MM.sy, xs=[70.2,72.9].map(xm=>MM.fw(xm)-MM.x0), A=[];
+    for(const x of xs) for(const s of [1,-1]) A.push(S('out',x,hT,s,0.9));
+    add({id:'v-bt',cat:'open',name:'Bow thruster tunnels',niche:true,short:'Bow, both sides',sideTxt:'Port and starboard',hRef:hT,pos:A,dist:dist(0.07),where:`Two tunnels, ${xs.map(x=>f1(x-(m.ap||0))).join(' and ')} m forward of the aft perpendicular, ${f1(hT)} m above the keel.`,what:'Grilles over the tunnel mouths, with the thruster blades inside.',watch:['Thrusters locked out before anyone is near the tunnels.']});
+    const xf=0.399*L; add({id:'v-fin',cat:'form',name:'Stabiliser fin boxes',niche:true,short:'Sides, at the bilge',sideTxt:'Port and starboard',hRef:G.hc(xf)+0.85,pos:both(s=>S('out',xf,G.hc(xf)+0.85,s,0.9)),dist:dist(0.08),where:`${fromAft(xf)}.`,what:'The fins retract into these boxes; the box recess and the fin faces are cleaned as tasks.'}); }
+  if(m&&m.aft!=null&&m.fwd!=null){ const A=[]; for(const x of [m.aft,m.fwd]) for(const s of [1,-1]) A.push(S('out',x,T,s,0.9));
+    add({id:'v-marks',cat:'mark',name:'Draught marks',niche:false,short:'Bow and stern, both sides',sideTxt:'Port and starboard',hRef:T,range:[0,(G.Dc||T+2)],pos:A,dist:dist(0.1),
+      where:`Stern marks ${fromAft(m.aft)}, bow marks ${fromAft(m.fwd)}. The design waterline is ${f1(T)} m above the keel.`,what:'Read them before and after the job: the draught sets how much hull is underwater to clean.'}); }
+  if(!mono){ const c=G.c||0;
+    if(G.xp!=null) add({id:'v-prop',cat:'steer',name:'Propellers',niche:true,short:'Stern, one under each hull',sideTxt:'Port and starboard',hRef:G.hp,pos:both(s=>W(G.xp,G.hp,s*c,[0,-0.6,0.8*s],(G.rp||0.4)+0.6,s)),dist:dist(0.2),
+      where:`${f1(G.xp)} m forward of the stern, one under each hull, hub centre ${f1(G.hp)} m above the keel.`,what:(G.rp?`About ${f1(2*G.rp)} m across. `:'')+'Usually bare bronze, so they foul quickly when the boat sits idle.',watch:['Engines locked out before anyone works near them.']});
+    if(G.xr!=null){ const hr=Math.max(0.1,G.hk(G.xr)/2); add({id:'v-rud',cat:'steer',name:'Rudders',niche:true,short:'Stern, one behind each propeller',sideTxt:'Port and starboard',hRef:hr,pos:both(s=>W(G.xr,hr,s*c,[0,-0.6,0.8*s],0.9,s)),dist:dist(0.2),
+      where:`${f1(G.xr)} m forward of the stern, behind each propeller.`,what:'Both faces, the leading edge and the foot.',watch:['Steering locked out before work on or near them.']}); } }
+  return F; }
+function featuresSwap(list){ FEATURES.length=0; list.forEach((f,i)=>{ f.num=i+1; FEATURES.push(f); }); for(const k in byId) delete byId[k]; FEATURES.forEach(f=>byId[f.id]=f);
+  $('featSum').textContent=`Hull features (${FEATURES.length})`; }
+function dropVesselSprites(){ for(const sp of sprites) if(!TANK_SPRITES||!TANK_SPRITES.includes(sp)){ if(sp.parent) sp.parent.remove(sp); sp.material.dispose(); } }
+function vesselMarkers(){ const G=HULL.G; if(!G) return; select(null);
+  if(!TANK_FEATS){ TANK_FEATS=FEATURES.slice(); TANK_SPRITES=sprites.slice(); }
+  dropVesselSprites(); for(const sp of TANK_SPRITES) sp.visible=false;
+  let F=[]; try{ F=vesselFeatures(G); }catch(e){ console.warn('vessel markers:',e); F=[]; }
+  featuresSwap(F); sprites.length=0;
+  for(const f of FEATURES){ f.anchors=f.pos.map(p=>{ const a=anchorOf(p); a.side=p.side; a.off=p.off||1.2; return a; });
+    for(const a of f.anchors){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:getMarkerTex(f,false),depthTest:true,depthWrite:false,sizeAttenuation:false,transparent:true}));
+      sp.position.copy(a.p).addScaledVector(a.n,a.off); sp.renderOrder=10; sp.userData.f=f; scene.add(sp); sprites.push(sp); } }
+  buildList(); applyMarkerVisibility(); }
+function tankerMarkers(){ if(!TANK_FEATS) return; select(null); dropVesselSprites(); featuresSwap(TANK_FEATS); sprites.length=0; TANK_SPRITES.forEach(sp=>sprites.push(sp));
+  TANK_FEATS=null; TANK_SPRITES=null; buildList(); applyMarkerVisibility(); }
 
 /* ---- vessel settings: IMO lookup or manual particulars, berth ---- */
 const STANDARD={name:'LUDRICK', imo:'1234567', loa:BASE_LOA, beam:B, draught:T_DES, berth:'', side:0, standard:true};
@@ -4502,7 +4904,7 @@ function updateIntro(){ updateIntro0(); document.title='Vessel Hull Planner: '+$
 // the deck or the pier (the RAN hull); the deployment points' labels follow, and points the layout doesn't have are hidden
 function dpFromUI(){ const G=HULL.G, ran=!!(HULL.cat&&G&&G.mono&&G.model==='frigate'), row=$('dpFromRow'); if(row) row.hidden=!ran;
   if(ran) $('dpFrom').value=(HULL.P&&HULL.P.deploy)||'deck';
-  const nm={DS1:'stbd fwd',DS2:'stbd aft',DS3:'port fwd',DS4:'port aft'};
+  const nm=HULL.cat&&HULL.G&&HULL.G.dpOne?{DS1:'stbd midships',DS3:'port midships'}:{DS1:'stbd fwd',DS2:'stbd aft',DS3:'port fwd',DS4:'port aft'};
   document.querySelectorAll('#dpSel label').forEach(l=>{ const i=l.querySelector('input'), ds=HULL.cat?CAT_DS.find(d=>d.key===i.value):true; l.hidden=!ds;
     const em=l.querySelector('em'); if(em) em.textContent=ds&&ds.pier?(i.value==='DS1'?'pier fwd':'pier aft'):nm[i.value]; }); }   // the tab follows the vessel
 function updateIntro0(){ const v=VESSEL;
@@ -4510,6 +4912,10 @@ function updateIntro0(){ const v=VESSEL;
     $$('.panel-intro p').dataset.vessel=`${nm}${pn}: Anzac-class (MEKO 200 ANZ) frigate, ${P.loa.toFixed(0)} m long${P.lbp?` (${P.lbp.toFixed(0)} m between perpendiculars)`:''}, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught at the keel. Built from a 3D model of her class, with twin shafts, propellers and rudders, a centreline skeg, a bow sonar dome, bilge keels and fin stabilisers; its hull measured off the model for the cleaning plan.`;
     $$('.stage-title p').textContent=`${nm}, ${P.loa.toFixed(0)} m frigate`; document.title='Vessel Hull Planner: '+$$('.stage-title p').textContent;
     const vs=$('vesselSum'); if(vs) vs.innerHTML=`<b>${nm}</b>${pn}: frigate, ${P.loa.toFixed(0)} m long, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught`; return; }
+  if(HULL.cat&&HULL.G&&(HULL.G.mono||HULL.G.catModel)&&MP().generic){ const P=HULL.P, M=MP(), nm=v.name||MODEL_PRE[MODEL_KEY].name, ty=M.label;
+    $$('.panel-intro p').dataset.vessel=`${nm}${v.imo?` (IMO ${v.imo})`:''}: ${ty}, ${P.loa.toFixed(1)} m long${P.lbp?` (${P.lbp.toFixed(1)} m between perpendiculars)`:''}, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught. Built from a 3D model with ${M.what}; its hull measured off the model for the cleaning plan, and stretched to these particulars.`;
+    $$('.stage-title p').textContent=`${nm}, ${P.loa.toFixed(0)} m ${ty}`; document.title='Vessel Hull Planner: '+$$('.stage-title p').textContent;
+    const vs=$('vesselSum'); if(vs) vs.innerHTML=`<b>${nm}</b>${v.imo?` (IMO ${v.imo})`:''}: ${ty}, ${P.loa.toFixed(1)} m long, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught`; return; }
   if(HULL.cat&&HULL.G&&HULL.G.mono){ const P=HULL.P, sak=v.imo===CRUISE0.imo; $$('.panel-intro p').dataset.vessel=`${v.name||'Cruise ship'}${v.imo?` (IMO ${v.imo})`:''}${sak?', formerly Seabourn Sojourn, Japanese flag':''}: ${P.loa.toFixed(2)} m cruise ship${P.lbp?` (${P.lbp.toFixed(1)} m between perpendiculars)`:''}, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught. Built from a 3D model of her class, its hull measured off the model for the cleaning plan.`;
     $$('.stage-title p').textContent=`${v.name||'Cruise ship'}, ${P.loa.toFixed(0)} m cruise ship`; document.title='Vessel Hull Planner: '+$$('.stage-title p').textContent;
     const vs=$('vesselSum'); if(vs) vs.innerHTML=`<b>${v.name||'Cruise ship'}</b>${v.imo?` (IMO ${v.imo})`:''}: cruise ship, ${P.loa.toFixed(2)} m long, ${P.beam.toFixed(1)} m beam, ${P.draught.toFixed(2)} m draught`; return; }
@@ -4535,25 +4941,28 @@ function applyVessel(v){
   buildCrew(); setDraught(td); buildBerth(); if(SIM.runs.length) rebuildSimKeep();
   updateIntro(); if(selected) renderCard(selected); goView('quarter',true);
 }
-function vTypeShow(){ const t=$('vType').value; $('vMono').hidden=t!=='mono'; $('vCatF').hidden=t!=='cat'; $('vCruiseF').hidden=t!=='cruise'&&t!=='frigate'; $('vImoRow').hidden=t!=='mono'; $('vMsg').textContent=''; }
+function vTypeShow(){ const t=$('vType').value; $('vMono').hidden=t!=='mono'; $('vCatF').hidden=t!=='cat'; $('vCruiseF').hidden=!MODELS[t]; $('vImoRow').hidden=!(t==='mono'||MODELS[t]); $('vLookup').hidden=t!=='mono'; $('vMsg').textContent=''; }
 function fillCruise(P){ $('rLoa').value=P.loa; $('rLbp').value=P.lbp||''; $('rBeam').value=P.beam; $('rDraft').value=P.draught; }
 function fillCat(P){ $('cLoa').value=P.loa; $('cLwl').value=P.lwl; $('cBeam').value=P.beam; $('cHullB').value=P.hullB; $('cSpace').value=P.spacing; $('cDepth').value=P.depth; $('cDraft').value=P.draught; }
 $('vType').addEventListener('change',()=>{ vTypeShow(); const nm=$('vName');                 // the multihull type brings up Ocean Tracker, name and particulars
-  const t=$('vType').value, isPreset=[CAT078.name,CRUISE0.name,FRIG0.name].some(n=>nm.value.trim().toUpperCase()===n.toUpperCase());
+  const t=$('vType').value, isPreset=[CAT078.name,CRUISE0.name,FRIG0.name].concat(Object.values(MODEL_PRE).map(p=>p.name)).some(n=>nm.value.trim().toUpperCase()===n.toUpperCase());
   if(t==='cat'){ nm.value=CAT078.name; fillCat(CAT078); }
   else if(t==='cruise'){ nm.value=CRUISE0.name; fillCruise(CRUISE0); }
   else if(t==='frigate'){ nm.value=FRIG0.name; fillCruise(FRIG0); }
-  else if(isPreset){ nm.value=(!HULL.cat&&VESSEL&&VESSEL.name)||(MONO_LAST&&MONO_LAST.name)||'LUDRICK'; } });
+  else if(MODEL_PRE[t]){ nm.value=MODEL_PRE[t].name; fillCruise(MODEL_PRE[t]); loadModel(t).catch(()=>{}); }       // starts fetching the model while the figures are checked
+  else if(isPreset){ nm.value=(!HULL.cat&&VESSEL&&VESSEL.name)||(MONO_LAST&&MONO_LAST.name)||'LUDRICK'; }
+  if(MODELS[t]) $('vImo').value=modelPre(t).imo||''; else if(t==='mono'&&isPreset) $('vImo').value=((!HULL.cat&&VESSEL)||MONO_LAST||STANDARD).imo||'';
+  $('vSaved').value=''; $('vDel').hidden=true; $('vSavedMsg').textContent=''; });
 $('vLight').addEventListener('change',e=>setNight(e.target.value==='night'));
 $('vSb').addEventListener('change',e=>{ $('sbOn').checked=e.target.checked; updateSeabed(); });
 $('vSbD').addEventListener('input',e=>{ $('sbDepth').value=e.target.value; updateSeabed(); });
 $('vSbT').addEventListener('change',e=>{ $('sbType').value=e.target.value; updateSeabed(); });
 function setSlime(){ SLIME.on=$('vSlime').checked; SLIME.level=+$('vSlimeL').value; for(const r of SIM.runs) for(const m of r.ribbons||[]) m.visible=SLIME.on; if(SIM.tl) applyTimeline(true); }
 $('vSlime').addEventListener('change',setSlime); $('vSlimeL').addEventListener('change',setSlime);
-function openVessel(){ const v=VESSEL, cru=HULL.cat&&HULL.G&&HULL.G.mono; $('vType').value=cru?(HULL.G.model==='frigate'?'frigate':'cruise'):HULL.cat?'cat':'mono'; fillCat((HULL.cat&&!cru&&HULL.P)||CAT078); fillCruise((cru&&HULL.P)||CRUISE0); vTypeShow();
+function openVessel(){ const v=VESSEL, cru=HULL.cat&&HULL.G&&(HULL.G.mono||HULL.G.catModel); $('vType').value=cru?(MODELS[HULL.G.model]?HULL.G.model:'cruise'):HULL.cat?'cat':'mono'; fillCat((HULL.cat&&!cru&&HULL.P)||CAT078); fillCruise((cru&&HULL.P)||CRUISE0); vTypeShow();
   $('vLight').value=NIGHT?'night':'day'; $('vSb').checked=$('sbOn').checked; $('vSbD').value=$('sbDepth').value; $('vSbT').value=$('sbType').value;
-  $('vImo').value=(HULL.cat?(MONO_LAST||STANDARD):v).imo||''; $('vName').value=v.name||''; { const mv=HULL.cat?(MONO_LAST||STANDARD):v; $('vLoa').value=mv.loa.toFixed(1); $('vBeam').value=mv.beam.toFixed(1); $('vDraft').value=mv.draught.toFixed(1); }   // the tanker fields: the last tanker, not the catamaran or cruise ship
-  $('vBerth').value=v.berth||''; $('vSide').value=String(v.side||0); $('vMsg').textContent=''; $('vMsg').className='vmsg'; $('vesselDlg').showModal(); }
+  $('vImo').value=(HULL.cat?(cru?(HULL.P&&HULL.P.imo):(MONO_LAST||STANDARD).imo):v.imo)||''; $('vName').value=v.name||''; { const mv=HULL.cat?(MONO_LAST||STANDARD):v; $('vLoa').value=mv.loa.toFixed(1); $('vBeam').value=mv.beam.toFixed(1); $('vDraft').value=mv.draught.toFixed(1); }   // the tanker fields: the last tanker, not the catamaran or cruise ship
+  $('vBerth').value=v.berth||''; $('vSide').value=String(v.side||0); $('vMsg').textContent=''; $('vMsg').className='vmsg'; vSavedFill(''); $('vSavedMsg').textContent=''; $('vSavedMsg').className='vmsg'; $('vesselDlg').showModal(); }
 async function lookupIMO(){
   const imo=$('vImo').value.trim(), msg=$('vMsg'); msg.className='vmsg';
   if(!imoValid(imo)){ msg.className='vmsg err'; msg.textContent='That isn\'t a valid IMO number: it should be 7 digits ending in the right check digit.'; return; }
@@ -4572,9 +4981,10 @@ $('vCancel').addEventListener('click',()=>$('vesselDlg').close());
 $('vReset').addEventListener('click',()=>{ exitCat(); applyVessel(Object.assign({},STANDARD)); $('vesselDlg').close(); });
 // Apply is a plain button, not a form submit: the published page runs in a sandboxed frame that blocks form submission
 function applyVesselForm(e){ if(e&&e.preventDefault) e.preventDefault(); const n=id=>parseFloat($(id).value), msg=$('vMsg');
-  if($('vType').value==='cruise'||$('vType').value==='frigate'){ const vt=$('vType').value, B0=vt==='frigate'?FRIG0:CRUISE0, nmC=($('vName').value.trim()||B0.name), P={model:vt, name:nmC, imo:nmC.toUpperCase()===B0.name.toUpperCase()?B0.imo:'', loa:n('rLoa'), lbp:n('rLbp')||0, beam:n('rBeam'), draught:n('rDraft')};
+  if(MODELS[$('vType').value]){ const vt=$('vType').value, B0=modelPre(vt), nmC=($('vName').value.trim()||B0.name), P={model:vt, name:nmC, imo:imoValid($('vImo').value.trim())?$('vImo').value.trim():(nmC.toUpperCase()===B0.name.toUpperCase()?B0.imo:''), loa:n('rLoa'), lbp:n('rLbp')||0, beam:n('rBeam'), draught:n('rDraft')};
     if(P.lbp&&!(P.lbp>=0.7*P.loa&&P.lbp<0.98*P.loa)){ msg.className='vmsg err'; msg.textContent='The length between perpendiculars should be between 70% and 98% of the length overall, or left blank.'; return; }
-    if(!(P.loa>=60&&P.loa<=400&&P.beam>=10&&P.beam<=70&&P.draught>=2&&P.draught<=15&&P.beam<P.loa/3)){ msg.className='vmsg err'; msg.textContent='Check the cruise ship figures: length 60 to 400 m, beam 10 to 70 m and under a third of the length, draught 2 to 15 m.'; return; }
+    if(MODEL_PRE[vt]){ if(!(P.loa>=15&&P.loa<=400&&P.beam>=3&&P.beam<=70&&P.draught>=0.5&&P.draught<=15&&P.beam<P.loa/2.5)){ msg.className='vmsg err'; msg.textContent='Check the figures: length 15 to 400 m, beam 3 to 70 m and under 40% of the length, draught 0.5 to 15 m.'; return; } }
+    else if(!(P.loa>=60&&P.loa<=400&&P.beam>=10&&P.beam<=70&&P.draught>=2&&P.draught<=15&&P.beam<P.loa/3)){ msg.className='vmsg err'; msg.textContent='Check the cruise ship figures: length 60 to 400 m, beam 10 to 70 m and under a third of the length, draught 2 to 15 m.'; return; }
     applyCruise(P); $('vesselDlg').close(); return; }
   if($('vType').value==='cat'){ const P={name:($('vName').value.trim()||'Catamaran'), loa:n('cLoa'), lwl:n('cLwl'), beam:n('cBeam'), hullB:n('cHullB'), spacing:n('cSpace'), depth:n('cDepth'), draught:n('cDraft')};
     const bad=!(P.loa>=8&&P.lwl>=0.7*P.loa&&P.lwl<=P.loa&&P.hullB>=0.6&&P.spacing>P.hullB&&Math.abs(P.spacing+P.hullB-P.beam)<=0.6&&P.depth>P.draught+0.4&&P.draught>=0.3);
@@ -4587,6 +4997,66 @@ function applyVesselForm(e){ if(e&&e.preventDefault) e.preventDefault(); const n
   applyVessel({name:$('vName').value.trim(), imo:imoValid(imo)?imo:'', loa, beam, draught:dft, berth:$('vBerth').value.trim(), side:+$('vSide').value, standard:false});
   $('vesselDlg').close(); }
 $('vApply').addEventListener('click',applyVesselForm);
+/* ---- saved vessels: one list for everyone who opens the planner, kept in its shared store; in a view without that store, kept in this browser ---- */
+const VSAVE={db:null, list:[], local:false};
+const V_TYPES=[...$('vType').options].map(o=>o.value), V_LS='hullPlanner.savedVessels';
+const vSlug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||('vessel-'+Date.now());
+const vTypeName=t=>({mono:'tanker or bulk carrier',cat:'catamaran',cruise:'cruise ship',frigate:'frigate'})[t]||(V_TYPES.includes(t)?$('vType').options[V_TYPES.indexOf(t)].textContent.toLowerCase():'vessel');
+const vLabel=v=>{ const nm=String(v.name||'Unnamed'), tn=vTypeName(v.type); return `${nm}${nm.toLowerCase()===tn||nm.toLowerCase()==='patrol workboat'?'':' · '+tn}${+v.loa>0?', '+(+v.loa).toFixed(1)+' m':''}`; };
+function vBuiltins(){ const L=[]; for(const t of V_TYPES){ if(t==='mono') continue; const d=t==='cat'?CAT078:modelPre(t); if(d) L.push({k:t,v:Object.assign({type:t},d)}); } return L; }   // the standard tanker has its own button
+function vSavedFill(keep){ const sel=$('vSaved'), cur=keep!=null?keep:sel.value; sel.textContent='';
+  sel.append(new Option('Choose a vessel…',''));
+  if(VSAVE.list.length){ const g=document.createElement('optgroup'); g.label=VSAVE.local?'Saved in this browser':'Saved vessels';
+    for(const v of VSAVE.list.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)))) g.append(new Option(vLabel(v),'s:'+v.id)); sel.append(g); }
+  const g2=document.createElement('optgroup'); g2.label='Built-in models'; for(const b of vBuiltins()) g2.append(new Option(vLabel(b.v),'b:'+b.k)); sel.append(g2);
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:''; $('vDel').hidden=!sel.value.startsWith('s:'); }
+function vLoadInto(v){ const t=V_TYPES.includes(v.type)?v.type:'mono', num=x=>{ const k=+x; return isFinite(k)&&k>0?String(+k.toFixed(2)):''; };
+  $('vType').value=t; vTypeShow(); $('vName').value=String(v.name||'').slice(0,28); $('vImo').value=String(v.imo||'').replace(/\D/g,'').slice(0,7);
+  if(t==='cat'){ for(const [id,k] of [['cLoa','loa'],['cLwl','lwl'],['cBeam','beam'],['cHullB','hullB'],['cSpace','spacing'],['cDepth','depth'],['cDraft','draught']]) $(id).value=num(v[k]); }
+  else if(MODELS[t]){ $('rLoa').value=num(v.loa); $('rLbp').value=num(v.lbp); $('rBeam').value=num(v.beam); $('rDraft').value=num(v.draught); if(MODEL_PRE[t]) loadModel(t).catch(()=>{}); }
+  else { $('vLoa').value=num(v.loa); $('vBeam').value=num(v.beam); $('vDraft').value=num(v.draught); $('vBerth').value=String(v.berth||'').slice(0,40); $('vSide').value=String([-1,0,1].includes(+v.side)?+v.side:0); }
+  $('vMsg').textContent=''; $('vMsg').className='vmsg'; }
+function vFormRecord(){ const t=$('vType').value, n=id=>{ const x=parseFloat($(id).value); return isFinite(x)?x:null; }, imo=$('vImo').value.trim(), r={name:$('vName').value.trim(), type:t, savedAt:new Date().toISOString()};
+  if(t==='cat') Object.assign(r,{loa:n('cLoa'),lwl:n('cLwl'),beam:n('cBeam'),hullB:n('cHullB'),spacing:n('cSpace'),depth:n('cDepth'),draught:n('cDraft')});
+  else if(MODELS[t]) Object.assign(r,{imo:imoValid(imo)?imo:'',loa:n('rLoa'),lbp:n('rLbp')||0,beam:n('rBeam'),draught:n('rDraft')});
+  else Object.assign(r,{imo:imoValid(imo)?imo:'',loa:n('vLoa'),beam:n('vBeam'),draught:n('vDraft'),berth:$('vBerth').value.trim(),side:+$('vSide').value});
+  return r; }
+function vRecordError(r){ const t=r.type, L=r.loa, Bm=r.beam, D=r.draught, lbpOk=!r.lbp||(r.lbp>=0.7*L&&r.lbp<0.98*L);
+  if(!r.name) return 'Give the vessel a name first: the list is kept by name.';
+  if(t==='cat') return (L>=8&&r.lwl>=0.7*L&&r.lwl<=L&&r.hullB>=0.6&&r.spacing>r.hullB&&Math.abs(r.spacing+r.hullB-Bm)<=0.6&&r.depth>D+0.4&&D>=0.3)?'':'Check the catamaran figures before saving: waterline length within the overall length, hull spacing plus one hull width about equal to the beam, and depth well above the draught.';
+  if(MODEL_PRE[t]) return (L>=15&&L<=400&&Bm>=3&&Bm<=70&&D>=0.5&&D<=15&&Bm<L/2.5&&lbpOk)?'':'Check the figures before saving: length 15 to 400 m, beam 3 to 70 m and under 40% of the length, draught 0.5 to 15 m.';
+  if(MODELS[t]) return (L>=60&&L<=400&&Bm>=10&&Bm<=70&&D>=2&&D<=15&&Bm<L/3&&lbpOk)?'':'Check the figures before saving: length 60 to 400 m, beam 10 to 70 m and under a third of the length, draught 2 to 15 m.';
+  return (L>=20&&L<=400&&Bm>=4&&Bm<=70&&D>=1&&D<=25)?'':'Check the figures before saving: length 20 to 400 m, beam 4 to 70 m, draught 1 to 25 m.'; }
+function vLocalAll(){ try{ const o=JSON.parse(localStorage.getItem(V_LS)||'{}'); return o&&typeof o==='object'?o:{}; }catch(e){ return {}; } }
+function vLocalPut(id,r){ const o=vLocalAll(); o[id]=r; try{ localStorage.setItem(V_LS,JSON.stringify(o)); }catch(e){ throw {code:'local'}; } }
+function vLocalDel(id){ const o=vLocalAll(); delete o[id]; try{ localStorage.setItem(V_LS,JSON.stringify(o)); }catch(e){} }
+function vLocalLoad(){ VSAVE.db=null; VSAVE.local=true; const o=vLocalAll(); VSAVE.list=Object.keys(o).filter(id=>o[id]&&typeof o[id].name==='string').map(id=>Object.assign({},o[id],{id})); vSavedFill(); }
+const vErrText=e=>e&&e.code==='invalid_argument'?'You can use the saved vessels but not change the list: ask the planner\'s owner for Contributor access.':e&&e.code==='quota_exceeded'?'The saved list is full: delete a vessel you no longer need, then try again.':e&&e.code==='local'?'This browser won\'t keep saved vessels.':'That didn\'t work. Try again in a moment.';
+$('vSaved').addEventListener('change',()=>{ const val=$('vSaved').value, msg=$('vSavedMsg'); msg.className='vmsg'; $('vDel').hidden=!val.startsWith('s:'); delete $('vDel').dataset.armed; $('vDel').textContent='Delete';
+  let v=null; if(val.startsWith('s:')) v=VSAVE.list.find(x=>x.id===val.slice(2)); else if(val.startsWith('b:')){ const b=vBuiltins().find(x=>x.k===val.slice(2)); v=b&&b.v; }
+  if(!v){ msg.textContent=''; return; } vLoadInto(v); msg.textContent=`${String(v.name||'Vessel')} loaded. Check the figures, then Apply.`; });
+$('vSave').addEventListener('click',async()=>{ const r=vFormRecord(), err=vRecordError(r), msg=$('vSavedMsg'), btn=$('vSave'); msg.className='vmsg';
+  if(err){ msg.className='vmsg err'; msg.textContent=err; return; }
+  const id=vSlug(r.name), had=VSAVE.list.some(v=>v.id===id); btn.disabled=true;
+  try{ if(VSAVE.db) await VSAVE.db.collection('vessels').doc(id).set(r); else vLocalPut(id,r);
+    const rec=Object.assign({},r,{id}), i=VSAVE.list.findIndex(v=>v.id===id); if(i>=0) VSAVE.list[i]=rec; else VSAVE.list.push(rec);
+    vSavedFill('s:'+id); msg.textContent=`${had?'Updated':'Saved'} ${r.name}${VSAVE.db?' in the saved vessels list.':' in this browser.'}`;
+    btn.textContent='Saved ✓'; setTimeout(()=>{ btn.textContent='Save to list'; },1800); }
+  catch(e){ msg.className='vmsg err'; msg.textContent=vErrText(e); }
+  finally{ btn.disabled=false; } });
+$('vDel').addEventListener('click',async()=>{ const b=$('vDel'), id=$('vSaved').value.slice(2), v=VSAVE.list.find(x=>x.id===id), msg=$('vSavedMsg'); if(!v) return;
+  if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Confirm delete'; setTimeout(()=>{ if(b.dataset.armed){ delete b.dataset.armed; b.textContent='Delete'; } },4000); return; }
+  delete b.dataset.armed; b.textContent='Delete'; b.disabled=true; msg.className='vmsg';
+  try{ if(VSAVE.db) await VSAVE.db.collection('vessels').doc(id).delete(); else vLocalDel(id);
+    VSAVE.list=VSAVE.list.filter(x=>x.id!==id); vSavedFill(''); msg.textContent=`Deleted ${String(v.name)} from the list.`; }
+  catch(e){ msg.className='vmsg err'; msg.textContent=vErrText(e); }
+  finally{ b.disabled=false; } });
+vSavedFill('');
+(async()=>{ let db=null; try{ db=window.claude?await window.claude.use('db'):null; }catch(e){ db=null; }
+  if(!db){ vLocalLoad(); return; }
+  VSAVE.db=db; VSAVE.local=false;
+  db.collection('vessels').onSnapshot(s=>{ if(!VSAVE.db) return; VSAVE.list=s.docs.map(d=>Object.assign({},d.data(),{id:d.id})).filter(v=>typeof v.name==='string'); vSavedFill(); },
+    ()=>{ vLocalLoad(); $('vSavedMsg').textContent='The shared list isn\'t available right now, so vessels you save are kept in this browser.'; }); })();
 $('vesselForm').addEventListener('submit',applyVesselForm);
 $('vesselForm').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){ e.preventDefault(); applyVesselForm(); } });   // Enter applies too
 
@@ -4652,9 +5122,10 @@ requestAnimationFrame(loop);
 (function vesselFromLink(){ let q; try{ q=new URLSearchParams(location.search); }catch(e){ return; }
   const num=k=>parseFloat(q.get(k)), loa=num('loa'), beam=num('beam'), dft=num('draft')||num('draught');
   const tq=(q.get('type')||'').toLowerCase();
-  if(tq.startsWith('cruise')||tq.startsWith('frigate')){ const d=tq.startsWith('frigate')?FRIG0:CRUISE0, v=(k,x)=>isFinite(num(k))?num(k):x;
-    const nmL=((q.get('name')||'').trim()||d.name), P={model:tq.startsWith('frigate')?'frigate':'cruise', name:nmL, imo:(q.get('imo')||'').trim()||(nmL.toUpperCase()===d.name.toUpperCase()?d.imo:''), loa:v('loa',d.loa), lbp:v('lbp',(q.get('loa')?0:d.lbp)), beam:v('beam',d.beam), draught:v('draft',v('draught',d.draught))};
-    if(P.loa>=60&&P.loa<=400&&P.beam>=10&&P.beam<=70&&P.draught>=2&&P.draught<=15) applyCruise(P);
+  const mk=MODEL_PRE[tq]?tq:tq.startsWith('frigate')?'frigate':tq.startsWith('cruise')?'cruise':null;
+  if(mk){ const d=modelPre(mk), v=(k,x)=>isFinite(num(k))?num(k):x;
+    const nmL=((q.get('name')||'').trim()||d.name), P={model:mk, name:nmL, imo:(q.get('imo')||'').trim()||(nmL.toUpperCase()===d.name.toUpperCase()?d.imo:''), loa:v('loa',d.loa), lbp:v('lbp',(q.get('loa')?0:d.lbp)), beam:v('beam',d.beam), draught:v('draft',v('draught',d.draught))};
+    if(MODEL_PRE[mk]?(P.loa>=15&&P.loa<=400&&P.beam>=3&&P.beam<=70&&P.draught>=0.5&&P.draught<=15):(P.loa>=60&&P.loa<=400&&P.beam>=10&&P.beam<=70&&P.draught>=2&&P.draught<=15)) applyCruise(P);
     return; }
   if((q.get('type')||'').toLowerCase().startsWith('cat')){ const d=CAT078, v=(k,x)=>isFinite(num(k))?num(k):x;
     const P={name:((q.get('name')||'').trim()||'Catamaran'), loa:v('loa',d.loa), lwl:v('lwl',Math.min(v('loa',d.loa),d.lwl*v('loa',d.loa)/d.loa)), beam:v('beam',d.beam),
