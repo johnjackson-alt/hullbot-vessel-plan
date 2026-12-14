@@ -522,7 +522,7 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
           </div>
           <div class="step">
             <div class="step-h"><span class="step-n">2</span>Zones to clean<span class="step-x"><button type="button" id="simAll">All</button><button type="button" id="simNone">None</button></span></div>
-            <label class="dpfrom" id="dpFromRow" hidden>Deploy from<select id="dpFrom"><option value="deck">Ship's deck, forward and aft</option><option value="pierS">Pier alongside, starboard side</option><option value="pierP">Pier alongside, port side</option></select></label>
+            <label class="dpfrom" id="dpFromRow" hidden>Deploy from<select id="dpFrom"><option value="deck">Ship: midships rail and stern doors</option><option value="pierS">Pier alongside, starboard side</option><option value="pierP">Pier alongside, port side</option></select></label>
             <div class="dpsel" id="dpSel"><span>Deployment points in use</span><label><input type="checkbox" value="DS1" checked>DP1 <em>stbd fwd</em></label><label><input type="checkbox" value="DS2" checked>DP2 <em>stbd aft</em></label><label><input type="checkbox" value="DS3" checked>DP3 <em>port fwd</em></label><label><input type="checkbox" value="DS4" checked>DP4 <em>port aft</em></label></div>
             <div class="zsel" id="simZones"><label><input type="checkbox" value="S:fwd"><i data-z="S:fwd"></i>Stbd fwd (DP1)</label><label><input type="checkbox" value="P:fwd"><i data-z="P:fwd"></i>Port fwd (DP3)</label><label><input type="checkbox" value="S:aft"><i data-z="S:aft"></i>Stbd aft (DP2)</label><label><input type="checkbox" value="P:aft"><i data-z="P:aft"></i>Port aft (DP4)</label><label><input type="checkbox" value="B:fwd"><i data-z="B:fwd"></i>Bottom fwd (DP1, 3)</label><label><input type="checkbox" value="B:aft"><i data-z="B:aft"></i>Bottom aft (DP2, 4)</label><label><input type="checkbox" value="bow:S"><i data-z="bow:S"></i>Bow stbd (DP1)</label><label><input type="checkbox" value="bow:P"><i data-z="bow:P"></i>Bow port (DP3)</label><label><input type="checkbox" value="stern:S"><i data-z="stern:S"></i>Stern stbd (DP2)</label><label><input type="checkbox" value="stern:P"><i data-z="stern:P"></i>Stern port (DP4)</label><label><input type="checkbox" value="N:rudder"><i data-z="N:rudder"></i>Rudder (DP2)</label><label><input type="checkbox" value="N:prop"><i data-z="N:prop"></i>Propeller (DP4)</label></div>
             <p class="step-sum" id="zoneSum"></p>
@@ -2458,7 +2458,7 @@ function placePods(){ for(const o of POD_LIST) if(o.parent) o.parent.remove(o); 
   for(const key of DP_ON){ const ds=dsOf(key); if(!ds) continue; const s=ds.s;
     for(let k=0;k<per;k++){ const off=(k%2?1:-1)*Math.ceil(k/2)*0.9; let base;              // the first at the point itself, then aft and forward of it
       if(HULL.cat&&ds.pier){ const G=HULL.G, xd=catX(ds)+off, zE=G.b+G.pier.gap; base=CW(xd,G.T+G.pier.h+POD.base,s*(zE-POD.out)); }   // on the pier, facing the ship
-      else if(HULL.cat){ const G=HULL.G, xd=catX(ds)+off, dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)); base=CW(xd,dk+POD.base,s*(e+POD.out)); }
+      else if(HULL.cat){ const G=HULL.G, xd=catX(ds)+off, dk=dsDk(G,ds,xd), e=dsE(G,ds,xd,dk); base=CW(xd,dk+POD.base,s*(e+POD.out)); }
       else { const dsx=(ds.x0+ds.x1)/2+off/VS.sx; base=W3(dsx,D+POD.base/VS.sy,s*(edgeY(dsx)+POD.out/VS.sz)); }
       const pd=POD_PROTO.clone(); pd.position.copy(base); pd.rotation.y=(s>0)!==!!ds.pier?-Math.PI/2:Math.PI/2; par.add(pd); POD_LIST.push(pd); } } }
 // the settings that only apply to one deployment type
@@ -3447,6 +3447,8 @@ function catGeo(P){
     xp:2.5*kL, hp:Math.max(-0.4,-(1.68*kT-T-0.38*kT)), rp:0.38*kT, xr:1.7*kL};                                         // propeller centre and radius, rudder position (from the GA)
 }
 const CW=(x,h,z)=>new V3(x-HULL.G.L/2,h,z);
+function dsDk(G,ds,xd){ return ds&&ds.h!=null?ds.h:G.Dt(xd); }                                   // what a deployment point works from: the deck, or a door's sill
+function dsE(G,ds,xd,dk){ return ds&&ds.h!=null?G.c+G.w(xd,ds.h):(G.de?G.de(xd):G.c+G.w(xd,dk)); }   // and the hull's half-breadth there
 const catX=ds=>(ds.x0+ds.x1)/2-X0+HULL.G.L/2;                                          // deployment point frame on the catamaran
 function catSurf(face,x,q,s,off){ const G=HULL.G, e=0.03, dq=face==='bot'?0.01:0.02;
   const P0=CW(...G.pt(face,x,q,s)), Px=CW(...G.pt(face,x+e,q,s)).sub(CW(...G.pt(face,Math.max(0,x-e),q,s))), Pq=CW(...G.pt(face,x,q+dq,s)).sub(CW(...G.pt(face,x,q-dq,s)));
@@ -3524,14 +3526,17 @@ function catDPs(G){ const out=[];
   if(G.pier){ const P=G.pier, zE=G.b+P.gap;                                                // two points on the pier's edge, a quarter of the way in from each end
     for(const [key,xc] of [['DS1',0.72*G.L],['DS2',0.28*G.L]]){ const x0=X0-G.L/2+xc; out.push({key,s:P.s,x0:x0-0.6,x1:x0+0.6,z0:P.s*(zE+0.1),z1:P.s*(zE+1.1),kind:'deploy',pier:true,name:'Deployment point '+key.slice(2)+', on the pier'}); }
     return out; }
-  // DS1 and DS3 are at the bow railing on the foredeck; DS2 and DS4 at the aft deck
+  // DS1 and DS3 are at the bow railing on the foredeck; DS2 and DS4 at the aft deck (or where the model says: the frigate's midships rail
+  // and its stern doors, a door's point worked from its sill)
   const xf=G.dpX?G.dpX[0]:G.L*0.9, xa=G.dpX?G.dpX[1]:1.6;
   for(const [key,s,xc] of [['DS1',1,xf],['DS2',1,xa],['DS3',-1,xf],['DS4',-1,xa]].filter(d=>!(G.dpOne&&/^DS[24]$/.test(d[0])))){
-    const e=G.de?G.de(xc):G.c+G.w(xc,G.Dt(xc)), x0=X0-G.L/2+xc;
-    out.push({key,s,x0:x0-0.6,x1:x0+0.6,z0:s*(e-1.1),z1:s*(e-0.1),kind:'deploy',name:G.dpOne?(s>0?'Deployment point 1, starboard, midships':'Deployment point 2, port, midships'):'Deployment point '+key.slice(2)}); }
+    const i=/^DS[13]$/.test(key)?0:1, below=G.dpBelow?G.dpBelow[i]:0, h=below?G.Dt(xc)-below:null;
+    const e=h!=null?G.c+G.w(xc,h):G.de?G.de(xc):G.c+G.w(xc,G.Dt(xc)), x0=X0-G.L/2+xc;
+    out.push({key,s,x0:x0-0.6,x1:x0+0.6,z0:s*(e-1.1),z1:s*(e-0.1),kind:'deploy',h,door:h!=null,
+      name:G.dpOne?(s>0?'Deployment point 1, starboard, midships':'Deployment point 2, port, midships'):G.dpTag?'Deployment point '+key.slice(2)+', '+(s>0?'starboard':'port')+', '+G.dpTag[i]:'Deployment point '+key.slice(2)}); }
   return out; }
 let CAT_DS=[];
-function catTetherFixed(run,dsKey){ const G=HULL.G, ds=dsOf(dsKey||run.dsKey||run.cfg.ds), s=ds.s, xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)), path=[];
+function catTetherFixed(run,dsKey){ const G=HULL.G, ds=dsOf(dsKey||run.dsKey||run.cfg.ds), s=ds.s, xd=catX(ds), dk=dsDk(G,ds,xd), e=dsE(G,ds,xd,dk), path=[];
   if(ds.pier){ const zE=G.b+G.pier.gap, yP=G.T+G.pier.h;                                   // from a reel on the pier (or the pod's drum) out over its edge
     if(podMode()) path.push(CW(xd,yP+POD.drumY,s*(zE-POD.exitZ)),CW(xd,yP+POD.exitY,s*(zE-POD.exitZ))); else path.push(CW(xd,yP+0.3,s*(zE+2.5)),CW(xd,yP+0.9,s*(zE+0.3)));
     path.railIdx=1; if(!dsKey) run.railIdx=1; return path; }
@@ -3551,7 +3556,7 @@ function catRoute(ds,top,entry,face,q,xt){ const G=HULL.G, s=ds.s, xd=clamp(catX
   return {pts,nrm,cum,len:cum[cum.length-1]}; }
 function catTopEntry(ds){ if(ds.pier){ const G=HULL.G, s=ds.s, xd=catX(ds), zE=G.b+G.pier.gap, yP=G.T+G.pier.h;   // off the pier's edge, down into the water, across to the hull
     const top=podMode()?CW(xd,yP+POD.botY,s*(zE-POD.botZ)):CW(xd,yP+0.9,s*(zE+0.3)), entry=CW(xd,draught,s*(zE-(podMode()?POD.botZ:-0.3))); return {top,entry}; }
-  const G=HULL.G, s=ds.s, xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)), deckL=G.mono&&!podMode(), top=podMode()?CW(xd,dk+POD.botY,s*(e+POD.botZ)):deckL?CW(xd,dk+0.13,s*(e-0.9)):CW(xd,dk+0.9,s*(e+0.35));   // on the deck by the rail (model ships)
+  const G=HULL.G, s=ds.s, xd=catX(ds), dk=dsDk(G,ds,xd), e=dsE(G,ds,xd,dk), deckL=G.mono&&!podMode(), top=podMode()?CW(xd,dk+POD.botY,s*(e+POD.botZ)):deckL?CW(xd,dk+0.13,s*(e-0.9)):CW(xd,dk+0.9,s*(e+0.35));   // on the deck by the rail (model ships)
   const entry=deckL?CW(xd,draught,s*(e+0.18)):top.clone(); if(!deckL) entry.y=Math.min(top.y,draught); return {top,entry}; }
 // cleaning tracks for a catamaran zone: lanes along the hull at constant depth (sides) or constant girth (V bottom)
 // girth round one hull below the waterline at frame x: outer waterline, down the outer side, round the V, up the tunnel side
@@ -3632,7 +3637,7 @@ const cruisePath=(tr,dst)=>{ const out=[]; for(let id=dst; id>=0; id=tr.prev[id]
 // the navigated route from a deployment point down to a point on the hull (x, girth share u): down the side at the deployment
 // point, then the shortest way over the hull that keeps clear of the shafts, brackets, skeg, propellers and rudders
 function cruiseRoute(ds,top,entry,pr){ const G=HULL.G, s=ds.s, pts=[top.clone(),entry.clone()], nrm=[new V3(0,0,s),new V3(0,0,s)];
-  if(G.mono&&!podMode()&&!ds.pier){ const xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk));              // from the deck: over the rail, hanging just below the deck edge, then
+  if(G.mono&&!podMode()&&!ds.pier){ const xd=catX(ds), dk=dsDk(G,ds,xd), e=dsE(G,ds,xd,dk);              // from the deck: over the rail, hanging just below the deck edge, then
     pts.splice(1,0,CW(xd,dk+1.15,s*(e+0.2)),CW(xd,dk-0.6,s*(e+0.18))); nrm[0]=new V3(0,1,0); nrm.splice(1,0,new V3(0,0,s),new V3(0,0,s)); }   // lowered straight down
   if(pr&&pr.u!=null){ const xd=clamp(catX(ds),0.4,G.L-1), add=a=>{ for(const q of a){ pts.push(q.p.clone()); nrm.push(q.n.clone()); } };
     let u0=0.004; const hb=genHull(G)?genBK(G,xd):null, gT=hb!=null?catGirthPt(G,pr.x,pr.u):null, hbT=genBK(G,pr.x);
@@ -4318,10 +4323,10 @@ function catBuild(){ const G=HULL.G; if(catGroup){ scene.remove(catGroup); catGr
   } }
   // deployment points on deck (on the cruise ship, a platform just outboard of the hull side, as from a shell door)
   catDpGroup=new THREE.Group(); catDpGroup.visible=$('tDz').checked; catGroup.add(catDpGroup);
-  for(const ds of CAT_DS){ const xd=catX(ds), dk=G.Dt(xd), e=(G.de?G.de(xd):G.c+G.w(xd,dk)), m=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.04,0.9),new THREE.MeshBasicMaterial({color:'#f2c230'}));
+  for(const ds of CAT_DS){ const xd=catX(ds), dk=dsDk(G,ds,xd), e=dsE(G,ds,xd,dk), m=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.04,0.9),new THREE.MeshBasicMaterial({color:'#f2c230'}));
     m.position.copy(CW(xd,dk+0.03,ds.s*(G.mono?e+0.6:e-0.6))); catDpGroup.add(m);
     const cv=document.createElement('canvas'); cv.width=128; cv.height=48; const cx=cv.getContext('2d'); cx.fillStyle='rgba(17,17,17,0.85)'; cx.fillRect(0,0,128,48); cx.fillStyle='#fff'; cx.font='600 26px Inter, Arial'; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText('DP'+ds.key.slice(2),64,25);
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false})); sp.scale.set(1.6,0.6,1); sp.position.copy(CW(xd,dk+1.9,ds.s*(G.mono?e+0.6:e-0.6))); sp.renderOrder=20; catDpGroup.add(sp); }
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false})); sp.scale.set(1.6,0.6,1); sp.position.copy(CW(xd,dk+1.9,ds.s*(G.mono?e+0.6:e-0.6))); if(ds.h!=null) sp.position.y=G.Dt(xd)+1.3; sp.renderOrder=20; catDpGroup.add(sp); }   // a door's label above the deck edge, clear of the door
   catPaint($('tCz').checked); catWaterline(draught); }
 function catWaterline(T){ const G=HULL.G; for(const wl of catWL){ const s=wl.userData.s, a=[], b=[];
     for(let i=0;i<=80;i++){ const x=Math.min(G.xEnd(T),G.L)*i/80, wo=G.w(x,T,1)+0.04, wi=G.w(x,T,-1)+0.04; a.push(CW(x,T+0.02,s*G.c+s*wo)); b.push(CW(x,T+0.02,s*G.c-s*wi)); }
@@ -4366,7 +4371,9 @@ const MODELS={
   cruise:{data:'cruiseData', AP:-89.13, FP:83.3, prop:{x0:14.05,x1:15.38,z:4.78,h:2.68,R:2.42,hub:0.55,nb:5,th:5}, rud:{x0:8.64,x1:12.35,z0:4.35,z1:5.21,h0:0.18,h1:5.43},
     shaftZ:4.77, bilge:1.8, dpX:[0.72,0.3], marks:{aft:3.5,fwd:1.2}, paintTop:0.86, letters:null, chests:[38,46], kind:'cruise'},
   frigate:{data:'frigData', AP:-21.92, FP:21.74, prop:{x0:2.79,x1:3.22,z:1.301,h:0.605,R:0.654,hub:0.35,nb:5,th:5}, rud:{x0:1.27,x1:2.181,z0:-0.03,z1:0.03,h0:0.034,h1:1.847}, rudderCL:true,
-    shaftZ:1.30, bilge:0.55, dpX:[0.83,0.094], marks:{aft:3.0,fwd:1.0}, bowZone:12, paintTop:0.7,
+    // the deployment points (as marked on the crew's photos): at the deck-edge rail midships, by the boat deck, and at the stern door on
+    // each side, worked from its sill; the door itself is 0.85 m wide and 2.4 m tall, its top 0.55 m below the deck edge
+    shaftZ:1.30, bilge:0.55, dpX:[0.522,0.0424], dpTag:['midships','stern door'], dpBelow:[0,2.95], door:{x:0.0424,top:0.55,h:2.4,w:0.85}, marks:{aft:3.0,fwd:1.0}, bowZone:12, paintTop:0.7,
     // the deck edge (model x, height above the waterline); no true flat bottom; the pier for deploying alongside
     deck:[[-23.46,2.25],[12,2.25],[18,2.65],[21.5,3.0],[24.15,3.06]], noFlat:true, pier:{gap:2.5,h:2.0,w:14}, letters:'156', chests:[], kind:'frigate',
     // the ANZAC class niche areas (Figure 2): sea chests SC1 to SC10 (port and starboard pairs, SC1 and SC10 single), the log probe (8,
@@ -4440,7 +4447,7 @@ function cruiseGeo(P){ MODEL_KEY=MODELS[P.model]?P.model:'cruise'; const M0=MP()
   const pier=M0.pier&&P.deploy&&P.deploy!=='deck'?{s:P.deploy==='pierP'?-1:1, gap:M0.pier.gap, h:M0.pier.h, w:M0.pier.w}:null;   // alongside a pier, deploying from it
   const deckEdge=x=>w(x,Math.max(0.1,Math.min(deckAt?deckAt(x):Dc,Dc)-0.15));                    // the hull's side just under the deck: where the rail is
   return {P,L,plat:0,c:0,b:R.B0*sz/2,Dc,Db:Dc,Dt:deckAt||(()=>Dc), de:deckEdge, noFlat:!!M0.noFlat, dpOne:!!M0.dpOne, cdKeel:!!M0.cdKeel, pier,T,lwl:xEnd(T),xT:0.5*L,hw:Dc,stemX:xEnd,hk,xEnd,hc,w:(x,h)=>w(x,Math.min(h,Dc)),bc:x=>w(x,hc(x)),pt,botFr,mono:true,
-    dpX:M0.dpX.map(f=>f*L), model:MODEL_KEY, bk:M0.bk?(()=>{ const q=M0.bk.map(p=>[toS(p[0]),(p[1]+R.T0)*sy]).sort((a,b)=>a[0]-b[0]), X=q.map(p=>p[0]), H=q.map(p=>p[1]);
+    dpX:M0.dpX.map(f=>f*L), dpTag:M0.dpTag||null, dpBelow:M0.dpBelow||null, door:M0.door?Object.assign({},M0.door,{x:M0.door.x*L}):null, model:MODEL_KEY, bk:M0.bk?(()=>{ const q=M0.bk.map(p=>[toS(p[0]),(p[1]+R.T0)*sy]).sort((a,b)=>a[0]-b[0]), X=q.map(p=>p[0]), H=q.map(p=>p[1]);
       return {x0:X[0],x1:X[X.length-1],h:x=>{ if(x<=X[0]) return H[0]; for(let i=1;i<X.length;i++) if(x<=X[i]){ const t=(x-X[i-1])/Math.max(1e-6,X[i]-X[i-1]); return H[i-1]+(H[i]-H[i-1])*t; } return H[H.length-1]; }}; })():null,
     keep:R.boxes.filter(b=>b[3]>0).map(b=>({x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z0:b[2]*sz,z1:b[3]*sz,h0:b[4]*sy,h1:b[5]*sy})), mesh:{fw,x0,sy,sz}, lbp:LBP,
     // the propellers (five blades, measured off the model) and the rudders behind them, on the shaft lines
@@ -4611,6 +4618,16 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
       if(hit) pos=hit.point.clone(); pos.addScaledVector(wn,0.012);
       const pl=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.9),new THREE.MeshStandardMaterial({map:tex,transparent:true,depthWrite:false,roughness:0.6,polygonOffset:true,polygonOffsetFactor:-2}));
       pl.position.copy(pos); pl.up.set(0,1,0); pl.lookAt(pos.clone().add(wn)); pl.renderOrder=5; catGroup.add(pl); } }
+  // the stern door each side (from the crew's photos): a shell door in the hull side under the flight deck, shown open, its frame in the hull grey
+  if(G.door){ const D0=G.door, xm=D0.x, top=G.Dt(xm)-D0.top, hc=top-D0.h/2, zo=(xx,hh)=>G.w(xx,hh), cv=document.createElement('canvas'); cv.width=96; cv.height=272;
+    const c4=cv.getContext('2d'), rr=(x,y,w,h,r)=>{ c4.beginPath(); c4.moveTo(x+r,y); c4.arcTo(x+w,y,x+w,y+h,r); c4.arcTo(x+w,y+h,x,y+h,r); c4.arcTo(x,y+h,x,y,r); c4.arcTo(x,y,x+w,y,r); c4.closePath(); };
+    c4.fillStyle='#868c92'; rr(0,0,96,272,20); c4.fill(); c4.fillStyle='#15171a'; rr(9,9,78,254,14); c4.fill(); c4.fillStyle='#2b2f34'; c4.fillRect(9,236,78,27);
+    const tex=new THREE.CanvasTexture(cv);
+    for(const ss of [1,-1]){ const nrm=new V3(-(zo(xm+0.05,hc)-zo(xm-0.05,hc))/0.1,-(zo(xm,hc+0.02)-zo(xm,hc-0.02))/0.04,1).normalize(), wn=new V3(nrm.x,nrm.y,ss*nrm.z);
+      let pos=CW(xm,hc,ss*zo(xm,hc)); const hit=new THREE.Raycaster(pos.clone().addScaledVector(wn,1.0),wn.clone().negate(),0,2.0).intersectObjects([ship].concat(catHulls.filter(m=>m.userData.planner)),false)[0];
+      if(hit) pos=hit.point.clone(); pos.addScaledVector(wn,0.015);
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(D0.w,D0.h),new THREE.MeshStandardMaterial({map:tex,transparent:true,depthWrite:false,roughness:0.7,polygonOffset:true,polygonOffsetFactor:-2}));
+      pl.position.copy(pos); pl.up.set(0,1,0); pl.lookAt(pos.clone().add(wn)); pl.renderOrder=5; pl.userData.door=ss; catGroup.add(pl); } }
   if(G.pier){ const P=G.pier, zE=G.b+P.gap, sP=P.s, yT=G.T+P.h, len=G.L+40, cm=new THREE.MeshStandardMaterial({color:0xb9b5ac,roughness:0.92});
     const deck=new THREE.Mesh(new THREE.BoxGeometry(len,1.2,P.w),cm); deck.position.set(0,yT-0.6,sP*(zE+P.w/2)); catGroup.add(deck);        // the pier's deck
     const pm=new THREE.MeshStandardMaterial({color:0x8f8b83,roughness:0.95}), fm=new THREE.MeshStandardMaterial({color:0x1b1d1f,roughness:0.8});
@@ -4915,7 +4932,7 @@ function updateIntro(){ updateIntro0(); document.title='Vessel Hull Planner: '+$
 // the deck or the pier (the RAN hull); the deployment points' labels follow, and points the layout doesn't have are hidden
 function dpFromUI(){ const G=HULL.G, ran=!!(HULL.cat&&G&&G.mono&&G.model==='frigate'), row=$('dpFromRow'); if(row) row.hidden=!ran;
   if(ran) $('dpFrom').value=(HULL.P&&HULL.P.deploy)||'deck';
-  const nm=HULL.cat&&HULL.G&&HULL.G.dpOne?{DS1:'stbd midships',DS3:'port midships'}:{DS1:'stbd fwd',DS2:'stbd aft',DS3:'port fwd',DS4:'port aft'};
+  const tg=HULL.cat&&HULL.G&&HULL.G.dpTag, nm=HULL.cat&&HULL.G&&HULL.G.dpOne?{DS1:'stbd midships',DS3:'port midships'}:tg?{DS1:'stbd '+tg[0],DS2:'stbd '+tg[1],DS3:'port '+tg[0],DS4:'port '+tg[1]}:{DS1:'stbd fwd',DS2:'stbd aft',DS3:'port fwd',DS4:'port aft'};
   document.querySelectorAll('#dpSel label').forEach(l=>{ const i=l.querySelector('input'), ds=HULL.cat?CAT_DS.find(d=>d.key===i.value):true; l.hidden=!ds;
     const em=l.querySelector('em'); if(em) em.textContent=ds&&ds.pier?(i.value==='DS1'?'pier fwd':'pier aft'):nm[i.value]; }); }   // the tab follows the vessel
 function updateIntro0(){ const v=VESSEL;
