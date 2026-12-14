@@ -649,8 +649,8 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
   <dialog id="vesselDlg" class="vdlg" aria-labelledby="vdlgTitle">
     <form id="vesselForm" novalidate>
       <h2 id="vdlgTitle">Vessel</h2>
-      <p class="vnote">Pick a saved vessel, or choose the hull type and enter the particulars. For a monohull you can also look up an IMO number.</p>
-      <div class="vrow vsaved"><label>Saved vessels<select id="vSaved"><option value="">Choose a vessel…</option></select></label><button type="button" id="vDel" hidden>Delete</button></div>
+      <p class="vnote">Pick a vessel from the list, or choose the hull type and enter the particulars. For a monohull you can also look up an IMO number.</p>
+      <div class="vrow vsaved"><label>Vessels<select id="vSaved"><option value="">Choose a vessel…</option></select></label><button type="button" id="vDel" hidden>Delete</button></div>
       <p class="vmsg" id="vSavedMsg" role="status"></p>
       <label>Hull type<select id="vType"><option value="mono">Monohull: tanker or bulk carrier</option><option value="cat">Catamaran (multihull) ferry</option><option value="cruise">Cruise ship</option><option value="frigate">RAN</option><option value="ropax">Ro-Pax ferry</option><option value="deferry">Double-ended ferry</option><option value="cargo">General cargo ship</option><option value="cargopax">Cargo-passenger ship</option><option value="workboat">Patrol / survey workboat</option><option value="crewboat">Offshore support catamaran</option><option value="qoak">BC Ferries C-class (Queen of Oak Bay)</option></select></label>
       <div class="vrow" id="vImoRow"><label>IMO number<input id="vImo" inputmode="numeric" maxlength="7" placeholder="7 digits"></label><button type="button" id="vLookup">Look up</button></div>
@@ -699,7 +699,7 @@ input[type=range],.zsel input,.plan-chk input{accent-color:var(--accent);}
         <p class="vnote small">These apply straight away. Seafloor and depth are the same settings as in step 1, Vessel and draught.</p>
         <div class="venv-demo"><button type="button" id="vDemo">Run demo</button><span class="vnote small">A cinematic run-through of four robots cleaning this vessel, from all four deployment points, by day and by night. Press Esc or click the view to stop.</span></div>
       </fieldset>
-      <div class="vbtns"><button type="button" id="vReset">Standard model</button><span></span><button type="button" id="vSave" title="Keep this hull type and these particulars in the saved vessels list, under the vessel name">Save to list</button><button type="button" id="vCancel">Cancel</button><button type="button" class="primary" id="vApply">Apply</button></div>
+      <div class="vbtns"><button type="button" id="vReset">Standard model</button><span></span><button type="button" id="vSave" hidden title="Keep this hull type and these particulars in the saved vessels list, under the vessel name">Save to list</button><button type="button" id="vCancel">Cancel</button><button type="button" class="primary" id="vApply">Apply</button></div>
     </form>
   </dialog>
 </div>
@@ -5008,66 +5008,62 @@ function applyVesselForm(e){ if(e&&e.preventDefault) e.preventDefault(); const n
   applyVessel({name:$('vName').value.trim(), imo:imoValid(imo)?imo:'', loa, beam, draught:dft, berth:$('vBerth').value.trim(), side:+$('vSide').value, standard:false});
   $('vesselDlg').close(); }
 $('vApply').addEventListener('click',applyVesselForm);
-/* ---- saved vessels: one list for everyone who opens the planner, kept in its shared store; in a view without that store, kept in this browser ---- */
-const VSAVE={db:null, list:[], local:false};
-const V_TYPES=[...$('vType').options].map(o=>o.value), V_LS='hullPlanner.savedVessels';
+/* ---- vessels: the built-in models, and particulars entered in the form. The planner itself keeps nothing between visits.
+   Saving is an add-on, vessel-saving.js, kept beside this page: when it's there it plugs in through window.HullPlanner (below)
+   and adds a saved list, Save, Delete, Export and Import; when it isn't, the planner simply runs without saving. ---- */
+const VLIST={on:false, saved:[], group:'Saved vessels'};
+const V_TYPES=[...$('vType').options].map(o=>o.value);
 const vSlug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||('vessel-'+Date.now());
-const vTypeName=t=>({mono:'tanker or bulk carrier',cat:'catamaran',cruise:'cruise ship',frigate:'frigate'})[t]||(V_TYPES.includes(t)?$('vType').options[V_TYPES.indexOf(t)].textContent.toLowerCase():'vessel');
+const vTypeName=t=>({mono:'tanker or bulk carrier',cat:'catamaran',cruise:'cruise ship',frigate:'frigate'})[t]||(V_TYPES.includes(t)?$('vType').options[V_TYPES.indexOf(t)].textContent.replace(/\s*\(.*?\)/g,'').toLowerCase().replace(/^bc ferries/,'BC Ferries'):'vessel');
 const vLabel=v=>{ const nm=String(v.name||'Unnamed'), tn=vTypeName(v.type); return `${nm}${nm.toLowerCase()===tn||nm.toLowerCase()==='patrol workboat'?'':' · '+tn}${+v.loa>0?', '+(+v.loa).toFixed(1)+' m':''}`; };
 function vBuiltins(){ const L=[]; for(const t of V_TYPES){ if(t==='mono') continue; const d=t==='cat'?CAT078:modelPre(t); if(d) L.push({k:t,v:Object.assign({type:t},d)}); } return L; }   // the standard tanker has its own button
 function vSavedFill(keep){ const sel=$('vSaved'), cur=keep!=null?keep:sel.value; sel.textContent='';
   sel.append(new Option('Choose a vessel…',''));
-  if(VSAVE.list.length){ const g=document.createElement('optgroup'); g.label=VSAVE.local?'Saved in this browser':'Saved vessels';
-    for(const v of VSAVE.list.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)))) g.append(new Option(vLabel(v),'s:'+v.id)); sel.append(g); }
+  if(VLIST.on&&VLIST.saved.length){ const g=document.createElement('optgroup'); g.label=VLIST.group;
+    for(const v of VLIST.saved.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)))) g.append(new Option(vLabel(v),'s:'+v.id)); sel.append(g); }
   const g2=document.createElement('optgroup'); g2.label='Built-in models'; for(const b of vBuiltins()) g2.append(new Option(vLabel(b.v),'b:'+b.k)); sel.append(g2);
-  sel.value=[...sel.options].some(o=>o.value===cur)?cur:''; $('vDel').hidden=!sel.value.startsWith('s:'); }
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:''; $('vDel').hidden=!(VLIST.on&&sel.value.startsWith('s:')); }
 function vLoadInto(v){ const t=V_TYPES.includes(v.type)?v.type:'mono', num=x=>{ const k=+x; return isFinite(k)&&k>0?String(+k.toFixed(2)):''; };
   $('vType').value=t; vTypeShow(); $('vName').value=String(v.name||'').slice(0,28); $('vImo').value=String(v.imo||'').replace(/\D/g,'').slice(0,7);
   if(t==='cat'){ for(const [id,k] of [['cLoa','loa'],['cLwl','lwl'],['cBeam','beam'],['cHullB','hullB'],['cSpace','spacing'],['cDepth','depth'],['cDraft','draught']]) $(id).value=num(v[k]); }
   else if(MODELS[t]){ $('rLoa').value=num(v.loa); $('rLbp').value=num(v.lbp); $('rBeam').value=num(v.beam); $('rDraft').value=num(v.draught); if(MODEL_PRE[t]) loadModel(t).catch(()=>{}); }
   else { $('vLoa').value=num(v.loa); $('vBeam').value=num(v.beam); $('vDraft').value=num(v.draught); $('vBerth').value=String(v.berth||'').slice(0,40); $('vSide').value=String([-1,0,1].includes(+v.side)?+v.side:0); }
   $('vMsg').textContent=''; $('vMsg').className='vmsg'; }
+// the form as a vessel record (what a saving add-on keeps)
 function vFormRecord(){ const t=$('vType').value, n=id=>{ const x=parseFloat($(id).value); return isFinite(x)?x:null; }, imo=$('vImo').value.trim(), r={name:$('vName').value.trim(), type:t, savedAt:new Date().toISOString()};
   if(t==='cat') Object.assign(r,{loa:n('cLoa'),lwl:n('cLwl'),beam:n('cBeam'),hullB:n('cHullB'),spacing:n('cSpace'),depth:n('cDepth'),draught:n('cDraft')});
   else if(MODELS[t]) Object.assign(r,{imo:imoValid(imo)?imo:'',loa:n('rLoa'),lbp:n('rLbp')||0,beam:n('rBeam'),draught:n('rDraft')});
   else Object.assign(r,{imo:imoValid(imo)?imo:'',loa:n('vLoa'),beam:n('vBeam'),draught:n('vDraft'),berth:$('vBerth').value.trim(),side:+$('vSide').value});
   return r; }
+// what's wrong with a record, if anything ('' when it's fine)
 function vRecordError(r){ const t=r.type, L=r.loa, Bm=r.beam, D=r.draught, lbpOk=!r.lbp||(r.lbp>=0.7*L&&r.lbp<0.98*L);
   if(!r.name) return 'Give the vessel a name first: the list is kept by name.';
+  if(!V_TYPES.includes(t)) return 'That hull type isn\'t one this planner knows.';
   if(t==='cat') return (L>=8&&r.lwl>=0.7*L&&r.lwl<=L&&r.hullB>=0.6&&r.spacing>r.hullB&&Math.abs(r.spacing+r.hullB-Bm)<=0.6&&r.depth>D+0.4&&D>=0.3)?'':'Check the catamaran figures before saving: waterline length within the overall length, hull spacing plus one hull width about equal to the beam, and depth well above the draught.';
   if(MODEL_PRE[t]) return (L>=15&&L<=400&&Bm>=3&&Bm<=70&&D>=0.5&&D<=15&&Bm<L/2.5&&lbpOk)?'':'Check the figures before saving: length 15 to 400 m, beam 3 to 70 m and under 40% of the length, draught 0.5 to 15 m.';
   if(MODELS[t]) return (L>=60&&L<=400&&Bm>=10&&Bm<=70&&D>=2&&D<=15&&Bm<L/3&&lbpOk)?'':'Check the figures before saving: length 60 to 400 m, beam 10 to 70 m and under a third of the length, draught 2 to 15 m.';
   return (L>=20&&L<=400&&Bm>=4&&Bm<=70&&D>=1&&D<=25)?'':'Check the figures before saving: length 20 to 400 m, beam 4 to 70 m, draught 1 to 25 m.'; }
-function vLocalAll(){ try{ const o=JSON.parse(localStorage.getItem(V_LS)||'{}'); return o&&typeof o==='object'?o:{}; }catch(e){ return {}; } }
-function vLocalPut(id,r){ const o=vLocalAll(); o[id]=r; try{ localStorage.setItem(V_LS,JSON.stringify(o)); }catch(e){ throw {code:'local'}; } }
-function vLocalDel(id){ const o=vLocalAll(); delete o[id]; try{ localStorage.setItem(V_LS,JSON.stringify(o)); }catch(e){} }
-function vLocalLoad(){ VSAVE.db=null; VSAVE.local=true; const o=vLocalAll(); VSAVE.list=Object.keys(o).filter(id=>o[id]&&typeof o[id].name==='string').map(id=>Object.assign({},o[id],{id})); vSavedFill(); }
-const vErrText=e=>e&&e.code==='invalid_argument'?'You can use the saved vessels but not change the list: ask the planner\'s owner for Contributor access.':e&&e.code==='quota_exceeded'?'The saved list is full: delete a vessel you no longer need, then try again.':e&&e.code==='local'?'This browser won\'t keep saved vessels.':'That didn\'t work. Try again in a moment.';
-$('vSaved').addEventListener('change',()=>{ const val=$('vSaved').value, msg=$('vSavedMsg'); msg.className='vmsg'; $('vDel').hidden=!val.startsWith('s:'); delete $('vDel').dataset.armed; $('vDel').textContent='Delete';
-  let v=null; if(val.startsWith('s:')) v=VSAVE.list.find(x=>x.id===val.slice(2)); else if(val.startsWith('b:')){ const b=vBuiltins().find(x=>x.k===val.slice(2)); v=b&&b.v; }
+// a record from outside (a file, browser storage) cut down to the fields the planner reads, each of the right kind (null if it's no vessel)
+function vClean(v){ if(!v||typeof v!=='object'||typeof v.name!=='string'||!v.name.trim()) return null;
+  const num=x=>{ const k=+x; return isFinite(k)&&k>0?k:null; }, t=V_TYPES.includes(v.type)?v.type:null; if(!t) return null;
+  const r={name:v.name.trim().slice(0,28), type:t, savedAt:typeof v.savedAt==='string'?v.savedAt.slice(0,40):new Date().toISOString()};
+  if(t==='cat'){ for(const k of ['loa','lwl','beam','hullB','spacing','depth','draught']) r[k]=num(v[k]); return r; }
+  const imo=String(v.imo||'').replace(/\D/g,'').slice(0,7); r.imo=imoValid(imo)?imo:'';
+  if(MODELS[t]) Object.assign(r,{loa:num(v.loa),lbp:num(v.lbp)||0,beam:num(v.beam),draught:num(v.draught)});
+  else Object.assign(r,{loa:num(v.loa),beam:num(v.beam),draught:num(v.draught),berth:String(v.berth||'').slice(0,40),side:[-1,0,1].includes(+v.side)?+v.side:0});
+  return r; }
+$('vSaved').addEventListener('change',()=>{ const val=$('vSaved').value, msg=$('vSavedMsg'); msg.className='vmsg'; $('vDel').hidden=!(VLIST.on&&val.startsWith('s:'));
+  let v=null; if(val.startsWith('s:')) v=VLIST.saved.find(x=>x.id===val.slice(2)); else if(val.startsWith('b:')){ const b=vBuiltins().find(x=>x.k===val.slice(2)); v=b&&b.v; }
   if(!v){ msg.textContent=''; return; } vLoadInto(v); msg.textContent=`${String(v.name||'Vessel')} loaded. Check the figures, then Apply.`; });
-$('vSave').addEventListener('click',async()=>{ const r=vFormRecord(), err=vRecordError(r), msg=$('vSavedMsg'), btn=$('vSave'); msg.className='vmsg';
-  if(err){ msg.className='vmsg err'; msg.textContent=err; return; }
-  const id=vSlug(r.name), had=VSAVE.list.some(v=>v.id===id); btn.disabled=true;
-  try{ if(VSAVE.db) await VSAVE.db.collection('vessels').doc(id).set(r); else vLocalPut(id,r);
-    const rec=Object.assign({},r,{id}), i=VSAVE.list.findIndex(v=>v.id===id); if(i>=0) VSAVE.list[i]=rec; else VSAVE.list.push(rec);
-    vSavedFill('s:'+id); msg.textContent=`${had?'Updated':'Saved'} ${r.name}${VSAVE.db?' in the saved vessels list.':' in this browser.'}`;
-    btn.textContent='Saved ✓'; setTimeout(()=>{ btn.textContent='Save to list'; },1800); }
-  catch(e){ msg.className='vmsg err'; msg.textContent=vErrText(e); }
-  finally{ btn.disabled=false; } });
-$('vDel').addEventListener('click',async()=>{ const b=$('vDel'), id=$('vSaved').value.slice(2), v=VSAVE.list.find(x=>x.id===id), msg=$('vSavedMsg'); if(!v) return;
-  if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Confirm delete'; setTimeout(()=>{ if(b.dataset.armed){ delete b.dataset.armed; b.textContent='Delete'; } },4000); return; }
-  delete b.dataset.armed; b.textContent='Delete'; b.disabled=true; msg.className='vmsg';
-  try{ if(VSAVE.db) await VSAVE.db.collection('vessels').doc(id).delete(); else vLocalDel(id);
-    VSAVE.list=VSAVE.list.filter(x=>x.id!==id); vSavedFill(''); msg.textContent=`Deleted ${String(v.name)} from the list.`; }
-  catch(e){ msg.className='vmsg err'; msg.textContent=vErrText(e); }
-  finally{ b.disabled=false; } });
 vSavedFill('');
-(async()=>{ let db=null; try{ db=window.claude?await window.claude.use('db'):null; }catch(e){ db=null; }
-  if(!db){ vLocalLoad(); return; }
-  VSAVE.db=db; VSAVE.local=false;
-  db.collection('vessels').onSnapshot(s=>{ if(!VSAVE.db) return; VSAVE.list=s.docs.map(d=>Object.assign({},d.data(),{id:d.id})).filter(v=>typeof v.name==='string'); vSavedFill(); },
-    ()=>{ vLocalLoad(); $('vSavedMsg').textContent='The shared list isn\'t available right now, so vessels you save are kept in this browser.'; }); })();
+// the doorway for a saving add-on: the dialog's parts, the record helpers, and ways to show its list and messages
+window.HullPlanner={ version:1, types:V_TYPES.slice(),
+  els:{dialog:$('vesselDlg'), form:$('vesselForm'), row:$('vSaved').closest('.vsaved'), saved:$('vSaved'), save:$('vSave'), del:$('vDel'), msg:$('vSavedMsg')},
+  formRecord:vFormRecord, recordError:vRecordError, cleanRecord:vClean, slug:vSlug, label:vLabel,
+  setSaved(list,group,keep){ VLIST.on=true; VLIST.saved=Array.isArray(list)?list.filter(v=>v&&typeof v.name==='string'&&v.id):[]; VLIST.group=group||'Saved vessels'; vSavedFill(keep); },
+  selected(){ const v=$('vSaved').value; return v.startsWith('s:')?v.slice(2):null; },
+  message(text,err){ const m=$('vSavedMsg'); m.className='vmsg'+(err?' err':''); m.textContent=text||''; } };
+document.dispatchEvent(new Event('hullplanner:ready'));
 $('vesselForm').addEventListener('submit',applyVesselForm);
 $('vesselForm').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){ e.preventDefault(); applyVesselForm(); } });   // Enter applies too
 
@@ -5151,5 +5147,7 @@ if(document.fonts && document.fonts.ready){ document.fonts.ready.then(()=>{ for(
 
 })();
 </script>
+<!-- saving: the add-on beside this page, if it is there (without it the planner runs with no saving) -->
+<script src="vessel-saving.js" defer></script>
 </body>
 </html>
