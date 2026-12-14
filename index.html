@@ -3714,7 +3714,14 @@ function cruiseTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp=cfg.
   return {pts,nrm,lanes:nL,transitN,par,area:catZoneArea(sp)}; }
 // cleaning a propeller (both faces of every blade: three passes hub to tip and back on each) or a rudder (fore-and-aft passes down
 // the outboard face, round the foot, up the inboard face); reached along the hull to the clear point nearest above it
-function cruiseNicheTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp=cfg.spec, seq=[], W=(x,h,z)=>CW(x,h,s*z); let ax, az;
+// a plate (bilge keel, stabiliser fin) in section, from the spread of its vertices, on the starboard side (z out from the centreline, h):
+// its middle, the way out along it from the root to the edge or tip (u), the normal of its upper face (n), and its extent t0..t1 along u
+function appFrame(M){ const pa=M.geometry.attributes.position.array; let n=0, mz=0, mh=0; for(let i=0;i<pa.length;i+=3){ mz+=Math.abs(pa[i+2]); mh+=pa[i+1]; n++; } mz/=n; mh/=n;
+  let zz=0, hh=0, zh=0; for(let i=0;i<pa.length;i+=3){ const dz=Math.abs(pa[i+2])-mz, dh=pa[i+1]-mh; zz+=dz*dz; hh+=dh*dh; zh+=dz*dh; }
+  const a=0.5*Math.atan2(2*zh,zz-hh); let uz=Math.cos(a), uh=Math.sin(a); if(uz<0){ uz=-uz; uh=-uh; } let nz=-uh, nh=uz; if(nh<0){ nz=-nz; nh=-nh; }
+  let t0=Infinity, t1=-Infinity; for(let i=0;i<pa.length;i+=3){ const t=(Math.abs(pa[i+2])-mz)*uz+(pa[i+1]-mh)*uh; if(t<t0) t0=t; if(t>t1) t1=t; }
+  return {cz:mz,ch:mh,uz,uh,nz,nh,t0,t1}; }
+function cruiseNicheTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp=cfg.spec, seq=[], W=(x,h,z)=>CW(x,h,s*z); let ax, az, ah=null;
   const RC=new THREE.Raycaster(), cast=(M,o,d)=>{ if(!M) return null; RC.set(o,d); RC.far=6; const hit=RC.intersectObject(M,false)[0]; if(!hit) return null;
     const n=hit.face.normal.clone(); if(n.dot(d)>0) n.negate(); return {p:hit.point.clone().addScaledVector(n,0.06),n}; };
   if(sp.niche==='prop'){ const P=G.prop, M=G._sub&&G._sub['prop'+s];
@@ -3761,6 +3768,26 @@ function cruiseNicheTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp
         for(let i=0;i<=m;i++){ const x=dir?xa+(xb-xa)*i/m:xb-(xb-xa)*i/m, q=cast(M,W(x,h,F.zo),F.d); if(q) row.push(q); }
         if(row.length>=3){ seq.push(...row); dir=!dir; } }
       if(fi===0&&faces.length>1&&seq.length){ const xl=seq[seq.length-1].p.x+G.L/2; seq.push({p:W(xl,Math.max(0.02,G.hk(xl)+K.h0-0.3),0),n:new V3(0,-1,0)}); } }); }
+  else if(sp.niche==='bk'||sp.niche==='fin'){ const b=G.app[sp.niche], M=G._sub&&G._sub[sp.niche+s];
+    // a bilge keel or stabiliser fin: passes fore and aft along it, the upper face from the root out to the edge (or tip), round it, then
+    // the underside from the edge back to the root, each cast onto the part itself
+    if(M){ const F=appFrame(M), at=(x,t,o)=>W(x,F.ch+t*F.uh+o*F.nh,F.cz+t*F.uz+o*F.nz), nU=new V3(0,-F.nh,-s*F.nz), nL=nU.clone().negate();
+      const ts=[]; for(let t=F.t0+lane/2; t<F.t1-lane/4; t+=lane) ts.push(t); if(!ts.length||F.t1-ts[ts.length-1]>lane*0.6) ts.push(Math.max(F.t0+lane/2,F.t1-lane/2));
+      const xa=b.x0-0.15, xb=b.x1+0.15, m=Math.max(4,Math.ceil((xb-xa)/0.25)); let dir=true;
+      const row=(t,o,d)=>{ const r=[]; for(let i=0;i<=m;i++){ const x=dir?xa+(xb-xa)*i/m:xb-(xb-xa)*i/m, q=cast(M,at(x,t,o),d); if(q) r.push(q); } if(r.length>=3){ seq.push(...r); dir=!dir; } };
+      for(const t of ts) row(t,2,nU);                                                                    // the upper face, root to edge
+      if(seq.length){ const xl=seq[seq.length-1].p.x+G.L/2; seq.push({p:at(xl,F.t1+0.3,0),n:new V3(0,0,s)}); }   // round the edge
+      for(const t of ts.slice().reverse()) row(t,-2,nL); }                                               // the underside, edge to root
+    ax=b.x0+0.3; ah=b.h1+0.5; }
+  else if(sp.niche==='dome'){ const b=G.app.dome, M=G._sub&&G._sub.dome;
+    // the sonar dome: lanes fore and aft round it, from the starboard side where it meets the hull, down round under it, up the port side
+    if(M){ const pv=M.geometry.attributes.position.array, L2=G.L/2, cc=new Map(), cen=x=>{ const k=Math.round(x*4); if(cc.has(k)) return cc.get(k); let n=0, zs=0, hs=0;
+        for(let i=0;i<pv.length;i+=3) if(Math.abs(pv[i]+L2-x)<0.45){ n++; zs+=pv[i+2]; hs+=pv[i+1]; } const c=n?{z:zs/n,h:hs/n}:{z:0,h:(b.h0+b.h1)/2}; cc.set(k,c); return c; };
+      const r=Math.max(0.3,(b.z1-b.z0)/2), am=2.65, na=Math.max(2,Math.ceil(2*am/Math.max(0.12,lane/r))), xa=b.x0-0.15, xb=b.x1+0.15, m=Math.max(6,Math.ceil((xb-xa)/0.25)); let dir=true;
+      for(let k=0; k<=na; k++){ const a=am-2*am*k/na, d=new V3(0,Math.cos(a),-Math.sin(a)), r0=[];
+        for(let i=0;i<=m;i++){ const x=dir?xa+(xb-xa)*i/m:xb-(xb-xa)*i/m, c=cen(x), q=cast(M,CW(x,c.h-3*Math.cos(a),c.z+3*Math.sin(a)),d); if(q&&Math.abs(((Math.atan2(q.p.z-c.z,c.h-q.p.y)-a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<0.9) r0.push(q); }   // only where the ray meets the side it came from
+        if(r0.length>=3){ seq.push(...r0); dir=!dir; } } }
+    ax=b.x0-0.4; ah=b.h1+0.5; }
   else { const R=G.rud, M=G._sub&&G._sub['rud'+s]; ax=(R.x0+R.x1)/2; az=R.z1+0.8;
     // the outboard face top to bottom, finishing at the trailing edge; round the trailing edge (away from the propeller, rather than
     // under the foot, where the tether would hang by the blades); the inboard face bottom to top. The tether goes round the same way
@@ -3773,11 +3800,14 @@ function cruiseNicheTrack(cfg,lane,ds,top,entry){ const G=HULL.G, s=cfg.side, sp
     dir=true; for(const h of hs.slice().reverse()){ const xa=R.x0-0.1, xb=R.x1+0.1, m=Math.ceil((xb-xa)/0.2);
       for(let i=0;i<=m;i++){ const x=dir?xa+(xb-xa)*i/m:xb-(xb-xa)*i/m, q=cast(M,W(x,h,R.z0-2),new V3(0,0,s)); if(q){ q.lw=lwI; seq.push(q); } } dir=!dir; } }
   let lo=G.hk(ax), hi=Math.min(draught,G.Dc); for(let it=0;it<22;it++){ const m=(lo+hi)/2; if(G.w(ax,m)<az) lo=m; else hi=m; }
-  const sh=cruiseSurfH(G,ax,(lo+hi)/2,s,0.06), appr={x:ax,u:sh?sh.par.u:0.3,niche:true,s};
+  const sh=cruiseSurfH(G,ax,ah!=null?Math.min(ah,draught-0.15):(lo+hi)/2,s,0.06), appr={x:ax,u:sh?sh.par.u:0.3,niche:true,s};
   const r0=cruiseRoute(ds,top,entry,appr), pts=r0.pts.slice(), nrm=r0.nrm.slice(), par=pts.map(()=>null), transitN=pts.length;
   for(const q of seq){ pts.push(q.p); nrm.push(q.n); par.push(q.lw?Object.assign({},appr,{lw:q.lw}):appr); }
   return {pts,nrm,lanes:1,transitN,par,area:cruiseNicheArea(sp)}; }
-function cruiseNicheArea(sp){ const G=HULL.G; if(sp.niche==='skeg'){ const K=G.skeg; return K?(K.x1-K.x0)*(K.h1-K.h0)*(sp.face?0.5:1):0; } if(sp.niche==='prop'){ const P=G.prop; return 2*0.65*Math.PI*(P.R*P.R-P.hub*P.hub)+2*Math.PI*P.hub*(P.x1-P.x0); }
+function cruiseNicheArea(sp){ const G=HULL.G;
+  if(sp.niche==='bk'||sp.niche==='fin'||sp.niche==='dome'){ const M=G._sub&&G._sub[sp.niche==='dome'?'dome':sp.niche+'1'], b=G.app&&G.app[sp.niche];   // the part's own faces
+    return M?M.userData.area:b?2*(b.x1-b.x0)*Math.hypot(b.z1-b.z0,b.h1-b.h0):0; }
+  if(sp.niche==='skeg'){ const K=G.skeg; return K?(K.x1-K.x0)*(K.h1-K.h0)*(sp.face?0.5:1):0; } if(sp.niche==='prop'){ const P=G.prop; return 2*0.65*Math.PI*(P.R*P.R-P.hub*P.hub)+2*Math.PI*P.hub*(P.x1-P.x0); }
   const R=G.rud; return 2*(R.x1-R.x0)*(R.h1-R.h0)+2*(R.h1-R.h0)*(R.z1-R.z0); }
 // ---- cruise ship zone layouts: the flat of the bottom, which zone covers each part of the hull, the zone map and the tracks ----
 // the flat bottom at a frame: going out from the keel, where the section stops being flat (steeper than 20 degrees)
@@ -4380,6 +4410,8 @@ const MODELS={
     // starboard), echo sounder (10), MOAS (11), sonar dome (9), stabiliser fins (6), bilge keels (7) and hull anodes (15) along both sides
     plan:{chests:[['SC1',25.4,0.8],['SC2',36.7,-2.4],['SC3',36.7,2.4],['SC4',42.9,-4.1],['SC5',42.9,4.1],['SC6',57.3,-4.6],['SC7',57.3,4.6],['SC8',66.5,-2.5],['SC9',66.5,2.5],['SC10',83.8,-2.3]],
       log:[73.7,4.0], echo:[94.8,0], moas:102.1, dome:89.8, fins:52.5, bilge:[58.5,73.3], anodes:[14,24,34,44,54,64,74,84,94]},
+    // the bilge keels, stabiliser fins and bow sonar dome, cleaned as niche areas of their own (model units, as the keep-out boxes)
+    app:{bk:[23.539,29.459,1.97,2.521,0.502,1.053], fin:[20.637,21.724,1.743,3.239,0.3,0.958], dome:[35.245,36.974,-0.388,0.352,-0.691,0.423]},
     afBlack:true, marksWhite:true, star:true},   // from the photos: black underwater hull and boot-top, white marks, a white star at the stem
   // vessels from 3D models without a named ship behind them: their data files load when one is first chosen. Each hull was measured off
   // its model in the same way (horizontal slices, appendages left out as keep-out boxes); the waterline was set from the paint line where
@@ -4449,6 +4481,7 @@ function cruiseGeo(P){ MODEL_KEY=MODELS[P.model]?P.model:'cruise'; const M0=MP()
   return {P,L,plat:0,c:0,b:R.B0*sz/2,Dc,Db:Dc,Dt:deckAt||(()=>Dc), de:deckEdge, noFlat:!!M0.noFlat, dpOne:!!M0.dpOne, cdKeel:!!M0.cdKeel, pier,T,lwl:xEnd(T),xT:0.5*L,hw:Dc,stemX:xEnd,hk,xEnd,hc,w:(x,h)=>w(x,Math.min(h,Dc)),bc:x=>w(x,hc(x)),pt,botFr,mono:true,
     dpX:M0.dpX.map(f=>f*L), dpTag:M0.dpTag||null, dpBelow:M0.dpBelow||null, door:M0.door?Object.assign({},M0.door,{x:M0.door.x*L}):null, model:MODEL_KEY, bk:M0.bk?(()=>{ const q=M0.bk.map(p=>[toS(p[0]),(p[1]+R.T0)*sy]).sort((a,b)=>a[0]-b[0]), X=q.map(p=>p[0]), H=q.map(p=>p[1]);
       return {x0:X[0],x1:X[X.length-1],h:x=>{ if(x<=X[0]) return H[0]; for(let i=1;i<X.length;i++) if(x<=X[i]){ const t=(x-X[i-1])/Math.max(1e-6,X[i]-X[i-1]); return H[i-1]+(H[i]-H[i-1])*t; } return H[H.length-1]; }}; })():null,
+    app:M0.app?Object.fromEntries(Object.entries(M0.app).map(([k,b])=>[k,{x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z0:b[2]*sz,z1:b[3]*sz,h0:b[4]*sy,h1:b[5]*sy}])):null,
     keep:R.boxes.filter(b=>b[3]>0).map(b=>({x0:toS(b[0]+R.xAft0),x1:toS(b[1]+R.xAft0),z0:b[2]*sz,z1:b[3]*sz,h0:b[4]*sy,h1:b[5]*sy})), mesh:{fw,x0,sy,sz}, lbp:LBP,
     // the propellers (five blades, measured off the model) and the rudders behind them, on the shaft lines
     prop:{x0:toS(M0.prop.x0+R.xAft0),x1:toS(M0.prop.x1+R.xAft0),z:M0.prop.z*sz,h:M0.prop.h*sy,R:M0.prop.R*Math.min(sy,sz),hub:M0.prop.hub,nb:M0.prop.nb,th:M0.prop.th},
@@ -4525,7 +4558,13 @@ const CRUISE_ZONES=[
   ['C:PRU','Rudder, port (niche area)','Rudder port','DS4',-1,{x:[0.045,0.065],niche:'rud'},'#ff8a1f',0],
   ['C:PPR','Propeller, port (niche area)','Propeller port','DS4',-1,{x:[0.07,0.085],niche:'prop'},'#d4a017',0],
   ['C:SRU','Rudder, starboard (niche area)','Rudder stbd','DS2',1,{x:[0.045,0.065],niche:'rud'},'#ff8a1f',0],
-  ['C:SPR','Propeller, starboard (niche area)','Propeller stbd','DS2',1,{x:[0.07,0.085],niche:'prop'},'#d4a017',0]];
+  ['C:SPR','Propeller, starboard (niche area)','Propeller stbd','DS2',1,{x:[0.07,0.085],niche:'prop'},'#d4a017',0],
+  // the bilge keels, stabiliser fins and bow sonar dome, where the model has them (the frigate): each cleaned in a track laid on the part
+  ['C:SBK','Bilge keel, starboard (niche area)','Bilge keel stbd','DS1',1,{x:[0.495,0.62],niche:'bk'},'#1fb5a5',0],
+  ['C:PBK','Bilge keel, port (niche area)','Bilge keel port','DS3',-1,{x:[0.495,0.62],niche:'bk'},'#14867a',0],
+  ['C:SFN','Stabiliser fin, starboard (niche area)','Fin stbd','DS1',1,{x:[0.434,0.457],niche:'fin'},'#e2557f',0],
+  ['C:PFN','Stabiliser fin, port (niche area)','Fin port','DS3',-1,{x:[0.434,0.457],niche:'fin'},'#b23a60',0],
+  ['C:SDM','Sonar dome (niche area)','Sonar dome','DS1',1,{x:[0.743,0.779],niche:'dome'},'#5b6cf0',0]];
 // where a niche item sits, as a girth range from the waterline: on the bottom by its share of the way from the keel to the turn of the
 // bilge (fr0..fr1), on the side by its height above the turn of the bilge (a..b metres)
 function cruiseGBot(G,x,fr0,fr1){ const T=draught, C=G.hc(x), side=Math.max(0,T-C), arc=secArc(G,x,1,C); return [side+(1-fr1)*arc, side+(1-fr0)*arc]; }
@@ -4539,7 +4578,7 @@ function cruiseGBotZ(G,x){ const z=cruiseShaftZ(G); return cruiseGBot(G,x,cruise
 for(const [k,name,short,ds,side,spec,col,pri] of CRUISE_HULL.concat(CRUISE_ZONES)) SIMZ[k]={name,short,ds,kind:'cat',side,sub:spec.niche?'niche':'girth',spec,col,pri};
 for(const z of CRUISE_HULL) if(/^C:B(fwd|aft)$/.test(z[0])){ const flat=z[1], plain=flat.replace('Flat bottom','Bottom'), get=()=>HULL.G&&HULL.G.bk?plain:flat;
   Object.defineProperty(z,1,{get,configurable:true}); Object.defineProperty(SIMZ[z[0]],'name',{get,configurable:true,enumerable:true}); }
-const cruiseZones=()=>CRUISE_HULL.filter(z=>!(HULL.G&&HULL.G.noFlat&&/^C:B(fwd|aft)$/.test(z[0]))&&!(/^C:B(fwd|aft)$/.test(z[0])&&genBotEmpty(z[0]))).concat(CRUISE_ZONES.filter(z=>!(MP().skeg===false&&/^C:SK[SP]$/.test(z[0]))&&!(MP().rudderCL&&z[0]==='C:PRU')&&!(MP().propCL&&z[0]==='C:PPR')).map(z=>MP().rudderCL&&z[0]==='C:SRU'?[z[0],'Rudder, on the centreline (niche area)','Rudder'].concat(z.slice(3)):MP().propCL&&z[0]==='C:SPR'?[z[0],'Propeller, on the centreline (niche area)','Propeller'].concat(z.slice(3)):z)), CRUISE_ORDER=cruiseZones().map(z=>z[0]), activeZones=()=>HULL.G&&HULL.G.mono?cruiseZones():CAT_ZONES;
+const cruiseZones=()=>CRUISE_HULL.filter(z=>!(HULL.G&&HULL.G.noFlat&&/^C:B(fwd|aft)$/.test(z[0]))&&!(/^C:B(fwd|aft)$/.test(z[0])&&genBotEmpty(z[0]))).concat(CRUISE_ZONES.filter(z=>!(/^C:([SP]BK|[SP]FN|SDM)$/.test(z[0])&&!(HULL.G&&HULL.G.app&&HULL.G.app[{BK:'bk',FN:'fin',DM:'dome'}[z[0].slice(3)]]))&&!(MP().skeg===false&&/^C:SK[SP]$/.test(z[0]))&&!(MP().rudderCL&&z[0]==='C:PRU')&&!(MP().propCL&&z[0]==='C:PPR')).map(z=>MP().rudderCL&&z[0]==='C:SRU'?[z[0],'Rudder, on the centreline (niche area)','Rudder'].concat(z.slice(3)):MP().propCL&&z[0]==='C:SPR'?[z[0],'Propeller, on the centreline (niche area)','Propeller'].concat(z.slice(3)):z)), CRUISE_ORDER=cruiseZones().map(z=>z[0]), activeZones=()=>HULL.G&&HULL.G.mono?cruiseZones():CAT_ZONES;
 // the model and, for the cleaning plan, the measured hull as two half-surfaces (starboard and port) laid just over the model's hull:
 // they carry the zone colours, the biofilm and what's been cleaned, and show only when one of those is on
 function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
@@ -4564,7 +4603,20 @@ function cruiseBody(G,hullMat){ const R=cruiseRaw(), M=G.mesh;
       const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); return new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); };
     const Sk=G.skeg; if(Sk) G._sub.skeg=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=Math.abs(pa[i+2]); return x>Sk.x0-0.4&&x<Sk.x1+0.4&&z<Sk.z+0.35&&h<Sk.h1+0.3; });
     for(const s of [1,-1]){ G._sub['prop'+s]=MP().propCL&&s<0?null:sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>P.x0-0.4&&x<P.x1+0.4&&(z>0||MP().propCL)&&Math.hypot(z-P.z,h-P.h)<P.R+0.3; });
-      G._sub['rud'+s]=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>Rd.x0-0.3&&x<Rd.x1+0.3&&z>Rd.z0-0.3&&z<Rd.z1+0.3&&h>Rd.h0-0.3&&h<Rd.h1+0.3; }); } }
+      G._sub['rud'+s]=sub(i=>{ const x=pa[i]+L2, h=pa[i+1], z=s*pa[i+2]; return x>Rd.x0-0.3&&x<Rd.x1+0.3&&z>Rd.z0-0.3&&z<Rd.z1+0.3&&h>Rd.h0-0.3&&h<Rd.h1+0.3; }); }
+    // the bilge keels, stabiliser fins and sonar dome where the model has them: the model's faces in each one's box with a corner standing
+    // off the hull's own (measured) surface or hanging below the keel; their area is what's cleaned
+    if(G.app){ const offHull=i=>{ const x=pa[i]+L2, h=pa[i+1]; return h<G.hk(x)-0.02||Math.abs(pa[i+2])>G.w(x,Math.max(h,G.hk(x)+0.01))+0.08; };   // a corner off the hull
+      const subA=(b,s)=>{ const e=0.25, zl=s?Math.max(0,b.z0)-e:-1, zh=Math.max(Math.abs(b.z0),Math.abs(b.z1))+e;
+        const inb=i=>{ const x=pa[i]+L2, h=pa[i+1], z=s?s*pa[i+2]:Math.abs(pa[i+2]); return x>b.x0-e&&x<b.x1+e&&z>zl&&z<zh&&h>b.h0-e&&h<b.h1+e; };
+        const v=[], A=new V3(), B=new V3(), C=new V3(); let area=0;
+        for(let t=0;t<ix.length;t+=3){ const a=ix[t]*3, bb=ix[t+1]*3, c=ix[t+2]*3; if(!(inb(a)&&inb(bb)&&inb(c))) continue;
+          if(!(offHull(a)||offHull(bb)||offHull(c))) continue; A.fromArray(pa,a); B.fromArray(pa,bb); C.fromArray(pa,c);
+          v.push(A.x,A.y,A.z,B.x,B.y,B.z,C.x,C.y,C.z); area+=B.clone().sub(A).cross(C.clone().sub(A)).length()/2; }
+        if(!v.length) return null; const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+        const mm=new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); mm.userData.area=area; return mm; };
+      for(const s of [1,-1]){ if(G.app.bk) G._sub['bk'+s]=subA(G.app.bk,s); if(G.app.fin) G._sub['fin'+s]=subA(G.app.fin,s); }
+      if(G.app.dome) G._sub.dome=subA(G.app.dome,0); } }
   hullMat.polygonOffset=true; hullMat.polygonOffsetFactor=0; hullMat.polygonOffsetUnits=-2;      // just over the model's hull; the track lines sit 6 cm off it
   hullMat.map=PAINT_TEX.hullMap; hullMat.bumpMap=PAINT_TEX.hullBump; hullMat.bumpScale=0.035; hullMat.roughness=0.78; hullMat.metalness=0; hullMat.needsUpdate=true;   // painted like the tanker
   if(MP().afBlack){ if(!cruiseBody.blackAF){ const cv=document.createElement('canvas'); cv.width=cv.height=256; const c=cv.getContext('2d'); c.fillStyle='#2a2928'; c.fillRect(0,0,256,256);
@@ -4734,6 +4786,9 @@ function cruiseZoneInfo(key){ const G=HULL.G, m=CM(G), z=cruiseZones().find(q=>q
     :key==='C:Baft'?`The end of the flat bottom (${d(m.flat)} from the aft perpendicular, by the forward sea chests) to midships (${d(m.mid)}), bilge to bilge across the full beam`
     :key.startsWith('C:bow')?`Forward of ${MP().bowZone!=null?'the start of the bow, its fine entry':'the forward draught marks'} (${d(m.fwd)} from the aft perpendicular), ${sd} side to the stem, full depth`
     :key.startsWith('C:stern')?`Aft of the stern draught marks (${d(m.aft)} from the aft perpendicular), ${sd} side to the centreline, full depth; forward of them to the end of the flat bottom (${d(m.flat)}), the run of the bottom rising to the stern, bilge to centreline. Its skeg face is a track of its own`
+    :z[5].niche==='bk'?`Niche area zone: the ${sd} bilge keel, ${d(G.app.bk.x0)} to ${d(G.app.bk.x1)} from the aft perpendicular, both faces and its edge: passes along it, the upper face from the root out to the edge, round the edge, then the underside back to the root`
+    :z[5].niche==='fin'?`Niche area zone: the ${sd} stabiliser fin, both faces, its tip and its leading and trailing edges: fore-and-aft passes across it, the upper face from the root out to the tip, round the tip, then the underside back to the root`
+    :z[5].niche==='dome'?`Niche area zone: the bow sonar dome, ${d(G.app.dome.x0)} to ${d(G.app.dome.x1)} from the aft perpendicular, all round: passes fore and aft along it, from the starboard side where it meets the hull, down round under it and up the port side`
     :z[5].niche==='skeg'?`The skeg's ${sd} face, part of the ${sd} stern zone: one continuous track of lanes at constant depth along it, from its root down to its foot`
     :z[5].niche==='rud'?(MP().rudderCL?'Niche area zone: the single rudder on the centreline and all its components, both faces in one track round its trailing edge, the leading edge and the foot':'Niche area zone: both faces, leading and trailing edges and the foot'):'Niche area zone: both faces of all five blades, the blade roots and the hub';
   return {key,label:z[1],sub:base+(t.length?`. Tasks in this zone: ${t.join(', ')}`:'')}; }
@@ -4743,7 +4798,7 @@ function cruiseLegend(){ const el=$('czLegend'), G=HULL.G, m=CM(G), d=v=>(v-m.ap
   if(genHull(G)){ el.innerHTML='<div class="cz-grid">'+cruiseZones().map(z=>`<span><i style="background:${z[6]}"></i>${z[2]}</span>`).join('')+'</div>'+
     (G.cdKeel?`<p>Each side is worked on its own, from the deployment point at midships on that side, at constant depth all the way down to the keel: the sides split at midships, ${d(m.mid)} m from the aft perpendicular, and run the length of the bilge keels; the bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the keels end. On the sides the robot works the lanes above the bilge keel first, then steps off the hull round the keel’s edge and works those below it, so no lane crosses a bilge keel. The keel, the skegs and the bilge keels are niche areas; each propeller and rudder is a niche area zone of its own.</p>`:G.bk?`<p>The sides and bottom split at midships, ${d(m.mid)} m from the aft perpendicular, and run the length of the bilge keels: the bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the keels end. The sides are cleaned in lanes fore and aft at constant depth from the ${G.T.toFixed(2)} m waterline down to the top of the bilge keel, and the bottom in lanes round the hull at fixed stations, from below one bilge keel to below the other (each side of the skeg in turn); no lane crosses a bilge keel, and the keels themselves are niche areas. Bow and stern are cleaned like the sides, and below the stern’s steep side in straight lanes across the hull from the transom forward. Each propeller and rudder is a niche area zone of its own.</p>`:`<p>The sides and flat bottom split at midships, ${d(m.mid)} m from the aft perpendicular. The bow zones start at ${d(m.fwd)} m and the stern zones end at ${d(m.aft)} m, where the flat bottom ends (held to between 12% and 25% of the hull's length at each end; the stern zones take in the shafts, propellers and rudders). Sides and bow are cleaned in lanes fore and aft at constant depth, a lane apart over the hull's surface, working down from the ${G.T.toFixed(2)} m waterline, and so is the stern's steep side; below that the stern is cleaned in straight lanes across the hull from the transom forward, and the flat bottom in straight lanes across it, bilge to bilge. Each propeller and rudder is a niche area zone of its own.</p>`); return; }
   el.innerHTML='<div class="cz-grid">'+cruiseZones().map(z=>`<span><i style="background:${z[6]}"></i>${z[2]}</span>`).join('')+'</div>'+
-    `<p>The sides and flat bottom split at midships, ${d(m.mid)} m from the aft perpendicular. The bow zone starts at ${MP().bowZone!=null?'the bow\'s fine entry':'the forward draught marks'} (${d(m.fwd)} m). The flat bottom ends at ${d(m.flat)} m, by the forward sea chests, where the bottom starts to rise to the stern. The aft sides run back to the stern draught marks (${d(m.aft)} m), down round the bilge to where the bottom flattens; the stern zones are everything aft of the stern draught marks, the run of the bottom forward of them to the end of the flat, and the skeg, each face of which is cleaned as one continuous track of its own. The sides run from the ${G.T.toFixed(2)} m design waterline down to the flat bottom, where the hull's section flattens out. Sea chest gratings, bow thruster tunnels and stabiliser fin boxes are cleaned as tasks in the zone around them; the skeg is part of the stern zones, each face with its own side.</p>`; }
+    `<p>The sides and flat bottom split at midships, ${d(m.mid)} m from the aft perpendicular. The bow zone starts at ${MP().bowZone!=null?'the bow\'s fine entry':'the forward draught marks'} (${d(m.fwd)} m). The flat bottom ends at ${d(m.flat)} m, by the forward sea chests, where the bottom starts to rise to the stern. The aft sides run back to the stern draught marks (${d(m.aft)} m), down round the bilge to where the bottom flattens; the stern zones are everything aft of the stern draught marks, the run of the bottom forward of them to the end of the flat, and the skeg, each face of which is cleaned as one continuous track of its own. The sides run from the ${G.T.toFixed(2)} m design waterline down to the flat bottom, where the hull's section flattens out. Sea chest gratings, bow thruster tunnels and stabiliser fin boxes are cleaned as tasks in the zone around them; the skeg is part of the stern zones, each face with its own side.${G.app?' The bilge keels, the stabiliser fins and the sonar dome are niche areas of their own, each cleaned in a track laid on the part itself: both faces and the edges of each keel and fin, and the dome all round.':''}</p>`; }
 function cruisePickZone(cx,cy){ const G=HULL.G; if(!(G&&G.mono&&cruZG&&cruZG.visible)) return null;
   const r=renderer.domElement.getBoundingClientRect(); ndc.set(((cx-r.left)/r.width)*2-1, -((cy-r.top)/r.height)*2+1); ray.setFromCamera(ndc,camera);
   const hits=ray.intersectObjects(cruZG.userData.picks.concat(catHulls.filter(m=>m.userData.planner)),false); if(!hits.length) return null;
@@ -4762,8 +4817,8 @@ function cruiseZoneFeature(G){ const grp=new THREE.Group(), labels=[], picks=[],
       for(const [ref,x,z] of PL.chests) put(at(x,z),'sea chest '+ref);
       put(at(PL.log[0],PL.log[1]),'log probe (8)');
       for(const s of [1,-1]){ const S=s>0?'S':'P', xb=(PL.bilge[0]+PL.bilge[1])/2;
-        put(cruiseZoneOfPt(PL.echo[0],G.hk(PL.echo[0])+0.05,s),'echo sounder (10)'); put(cruiseZoneOfPt(PL.dome,G.hk(PL.dome)+0.3,s),'sonar dome (9)'); put(cruiseZoneOfPt(PL.moas,G.hk(PL.moas)+0.05,s),'MOAS body and housing (11)');
-        put(cruiseZoneOfPt(PL.fins,G.hc(PL.fins)+0.4,s),'stabiliser fin (6)'); put(cruiseZoneOfPt(xb,G.hc(xb)+0.3,s),'bilge keel (7)');
+        put(cruiseZoneOfPt(PL.echo[0],G.hk(PL.echo[0])+0.05,s),'echo sounder (10)'); put(G.app&&G.app.dome?'C:SDM':cruiseZoneOfPt(PL.dome,G.hk(PL.dome)+0.3,s),'sonar dome (9)'); put(cruiseZoneOfPt(PL.moas,G.hk(PL.moas)+0.05,s),'MOAS body and housing (11)');
+        put(G.app&&G.app.fin?'C:'+S+'FN':cruiseZoneOfPt(PL.fins,G.hc(PL.fins)+0.4,s),'stabiliser fin (6)'); put(G.app&&G.app.bk?'C:'+S+'BK':cruiseZoneOfPt(xb,G.hc(xb)+0.3,s),'bilge keel (7)');
         for(const xa of PL.anodes){ const k=cruiseZoneOfPt(xa,G.hc(xa)+0.6,s); an[k]=(an[k]||0)+1; }
         put('C:'+S+'fwd','waterline (13)'); put('C:'+S+'aft','waterline (13)'); put('C:stern'+S,'A-bracket and shaft housing (4)'); put('C:stern'+S,'transom plate (14)'); put('C:bow'+S,'bow (12)'); put('C:bow'+S,'waterline (13)');
         put('C:'+S+'PR','propeller blades and boss (2)'); put('C:'+S+'PR','rope guard (3)'); put('C:SK'+S,'skeg (5)'); }
@@ -4784,6 +4839,9 @@ function cruiseZoneFeature(G){ const grp=new THREE.Group(), labels=[], picks=[],
   if(G._sub&&G._sub.skeg){ const pa=G._sub.skeg.geometry.attributes.position.array, A={1:[],'-1':[]};
     for(let i=0;i<pa.length;i+=9) A[(pa[i+2]+pa[i+5]+pa[i+8])>=0?1:-1].push(...pa.slice(i,i+9));
     for(const s of [1,-1]){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(A[s],3)); over(g,s>0?'#aa5cd6':'#783ab2',s>0?'C:SKS':'C:SKP'); } }
+  if(G._sub&&G.app){ const zc=k=>(CRUISE_ZONES.find(q=>q[0]===k)||[])[6]||'#ffffff';                       // the bilge keels, fins and sonar dome
+    for(const s of [1,-1]){ const S=s>0?'S':'P'; if(G._sub['bk'+s]) over(G._sub['bk'+s].geometry,zc('C:'+S+'BK'),'C:'+S+'BK'); if(G._sub['fin'+s]) over(G._sub['fin'+s].geometry,zc('C:'+S+'FN'),'C:'+S+'FN'); }
+    if(G._sub.dome) over(G._sub.dome.geometry,zc('C:SDM'),'C:SDM'); }
   // a label on each zone
   const lab=(key,pos,n,thr)=>{ const z=cruiseZones().find(q=>q[0]===key); if(!z) return; const nm=z[1], [c0,g0]=cv(8,8); g0.font=`bold 52px ${MARK}`; const W=Math.ceil(g0.measureText(nm).width+110), H=96, [c,g]=cv(W,H);
     rrect(g,2,2,W-4,H-4,22); g.fillStyle='rgba(16,28,40,0.86)'; g.fill(); ellipse(g,46,H/2,18,18); g.fillStyle=z[6]; g.fill(); g.lineWidth=3; g.strokeStyle='#ffffff'; g.stroke();
@@ -4796,6 +4854,8 @@ function cruiseZoneFeature(G){ const grp=new THREE.Group(), labels=[], picks=[],
     { const q=onSide(m.fwd+(G.L-m.fwd)*0.3,T-1.2,s,1.2); lab('C:bow'+S,q.p,q.n,0.05); }
     { const x=(m.aft+m.flat)/2, z=Math.min(6,G.b*0.8); let lo=G.hk(x), hi=Math.min(T,G.Dc); for(let i=0;i<22;i++){ const mm=(lo+hi)/2; if(G.w(x,mm)<z) lo=mm; else hi=mm; } lab('C:stern'+S,CW(x,(lo+hi)/2-0.9,s*z),new V3(0,-1,0),0.05); }
     if(G.skeg){ const K=G.skeg; lab(s>0?'C:SKS':'C:SKP',CW(K.x0+(K.x1-K.x0)*0.3,K.h0+1.2,s*(K.z+1.3)),new V3(0,0,s),-0.2); }
+    if(G.app){ const A=G.app; if(A.bk) lab('C:'+S+'BK',CW((A.bk.x0+A.bk.x1)/2,A.bk.h0-0.5,s*(A.bk.z1+0.9)),new V3(0,-0.4,s),-0.2);
+      if(A.fin) lab('C:'+S+'FN',CW((A.fin.x0+A.fin.x1)/2,A.fin.h0-0.6,s*(A.fin.z1+0.5)),new V3(0,-0.3,s),-0.2); if(A.dome&&s>0) lab('C:SDM',CW((A.dome.x0+A.dome.x1)/2,A.dome.h0-0.7,0),new V3(0,-1,0),-0.2); }
     const Rd=G.rud, Pp=G.prop; lab('C:'+S+'RU',CW((Rd.x0+Rd.x1)/2,Rd.h0+1.2,s*(Rd.z1+1.6)),new V3(0,0,s),-0.2); lab('C:'+S+'PR',CW((Pp.x0+Pp.x1)/2,Math.max(0.3,Pp.h-Pp.R-0.5),s*(Pp.z+1.4)),new V3(0,0,s),-0.2); }
   for(const [k,x] of [['C:Bfwd',m.mid+(m.fwd-m.mid)*0.3],['C:Baft',(m.flat+m.mid)/2]]) lab(k,CW(x,G.hk(x)-1.0,0),new V3(0,-1,0),0.05);
   grp.visible=$('tCz').checked; cruiseZoneShow($('tCz').checked); }
